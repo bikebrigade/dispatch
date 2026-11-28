@@ -311,7 +311,7 @@ defmodule BikeBrigadeWeb.MessagingInboxLiveTest do
 
       assert has_element?(view, "#inbox-bulk-form", "Enter a name for the group")
 
-      view |> element("#new-bulk-message a", "Cancel") |> render_click()
+      view |> element("#new-bulk-message button", "Cancel") |> render_click()
       refute has_element?(view, "#new-bulk-message")
 
       view |> element("#new-bulk") |> render_click()
@@ -322,7 +322,7 @@ defmodule BikeBrigadeWeb.MessagingInboxLiveTest do
 
     test "closing a drawer opened from /messages/new drops it from the URL", %{conn: conn} do
       {:ok, view, _} = live(conn, ~p"/messages/inbox?tab=groups&compose=new")
-      view |> element("#new-bulk-message a", "Cancel") |> render_click()
+      view |> element("#new-bulk-message button", "Cancel") |> render_click()
       assert_patch(view, ~p"/messages/inbox?tab=groups")
       refute has_element?(view, "#new-bulk-message")
     end

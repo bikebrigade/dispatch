@@ -59,7 +59,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       {:ok, view, _html} = live(ctx.conn, ~p"/campaigns/")
       assert has_element?(view, "#campaign-#{ctx.campaign.id}")
 
-      view |> element("#campaign-#{ctx.campaign.id} a", "Delete") |> render_click()
+      view |> element("#campaign-#{ctx.campaign.id} button", "Delete") |> render_click()
 
       refute has_element?(view, "#campaign-#{ctx.campaign.id}")
     end
@@ -240,7 +240,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
 
       # assign the task
       view
-      |> element("[id='tasks-list:#{task.id}'] a", "Assign to #{rider.name}")
+      |> element("[id='tasks-list:#{task.id}'] button", "Assign to #{rider.name}")
       |> render_click()
 
       # Note we have to render the view for background database tasks to complete
@@ -270,7 +270,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
                "Assigned"
 
       # unassign the task
-      view |> element("[id='tasks-list:#{task.id}'] a", "Unassign") |> render_click()
+      view |> element("[id='tasks-list:#{task.id}'] button", "Unassign") |> render_click()
 
       # Note we have to render the view for background database tasks to complete
       refute view |> element("[id='tasks-list:#{task.id}'] a", task.dropoff_name) |> render =~
@@ -348,10 +348,10 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
 
       assert render(view) =~ "Available as backup while assigned to 1 specific delivery."
       assert render(view) |> Floki.parse_fragment!() |> Floki.text() =~ task.dropoff_name
-      assert has_element?(view, "a", "Stop Backup Availability")
-      refute has_element?(view, "a", "Convert to Rider")
+      assert has_element?(view, "button", "Stop Backup Availability")
+      refute has_element?(view, "button", "Convert to Rider")
 
-      view |> element("a", "Stop Backup Availability") |> render_click()
+      view |> element("button", "Stop Backup Availability") |> render_click()
 
       assert Delivery.get_task(task.id).assigned_rider_id == rider.id
       refute Enum.any?(Delivery.get_backup_riders(ctx.campaign), &(&1.id == rider.id))
@@ -374,8 +374,8 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       {:ok, view, _html} = live(ctx.conn, ~p"/campaigns/#{ctx.campaign}")
 
       view |> element("#backup-riders-list a", rider.name) |> render_click()
-      assert view |> element("a", "Remove Backup") |> has_element?()
-      refute view |> element("a", "Convert to Rider") |> has_element?()
+      assert view |> element("button", "Remove Backup") |> has_element?()
+      refute view |> element("button", "Convert to Rider") |> has_element?()
     end
 
     test "can remove backup rider", ctx do
@@ -398,7 +398,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       view |> element("#backup-riders-list a", rider.name) |> render_click()
 
       # Now remove should be available
-      view |> element("a", "Remove Backup") |> render_click()
+      view |> element("button", "Remove Backup") |> render_click()
 
       # Backup rider should no longer exist
       # refute render(view) =~ "Backup Riders"
@@ -432,7 +432,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       assert task_html =~ "Assign to #{rider.name}"
 
       view
-      |> element("[id='tasks-list:#{task.id}'] a", "Assign to #{rider.name}")
+      |> element("[id='tasks-list:#{task.id}'] button", "Assign to #{rider.name}")
       |> render_click()
 
       assert Delivery.get_task(task.id).assigned_rider_id == rider.id

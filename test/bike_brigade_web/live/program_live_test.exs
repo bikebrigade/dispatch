@@ -92,7 +92,7 @@ defmodule BikeBrigadeWeb.ProgramLiveTest do
 
       # Click on New Item
       view
-      |> element("#program-form a", "New Item")
+      |> element("#program-form button", "New Item")
       |> render_click()
 
       # We have a form for a second item

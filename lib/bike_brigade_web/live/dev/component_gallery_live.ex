@@ -120,7 +120,7 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="px-4 pb-24 sm:px-6 lg:px-8">
+    <div class="bg-base-100 px-4 pb-24 text-base-content sm:px-6 lg:px-8">
       <.header>
         Component gallery
         <:subtitle>Every core component in each of its states. Dev only.</:subtitle>
@@ -163,7 +163,7 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
 
       <.section title="Buttons: a row that wraps (resize to check alignment)">
         <div class="max-w-xs">
-          <div class="shrink-0 space-y-1 md:space-y-0 md:space-x-2 md:flex">
+          <div class="flex flex-col items-start gap-2 md:flex-row md:flex-wrap">
             <.button size={:xsmall} color={:white} navigate={~p"/dev/components"}>Edit</.button>
             <.button size={:xsmall} color={:white} navigate={~p"/dev/components"}>
               Duplicate
@@ -171,6 +171,40 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
             <.button size={:xsmall} color={:lightred} navigate={~p"/dev/components"}>
               Delete
             </.button>
+          </div>
+        </div>
+      </.section>
+
+      <.section title="Badges, cards, stats, empty states, dropdowns">
+        <div class="flex flex-wrap gap-2 mb-4">
+          <.badge
+            :for={variant <- ~w(neutral primary secondary accent info success warning error)}
+            variant={variant}
+          >
+            {variant}
+          </.badge>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <.card>
+            <:title>Campaign summary</:title>
+            <p>A themed card with actions.</p>
+            <:actions><.button variant="primary">View campaign</.button></:actions>
+          </.card>
+          <div class="stats border border-base-300 bg-base-100">
+            <.stat title="Deliveries" value="42" description="This week" />
+          </div>
+          <.empty_state title="No deliveries yet">
+            Deliveries will appear here.
+            <:actions><.button variant="outline">Create delivery</.button></:actions>
+          </.empty_state>
+          <div class="flex items-start gap-4">
+            <.dropdown id="gallery-dropdown" label="Actions">
+              <li><.link navigate={~p"/dev/components"}>View gallery</.link></li>
+              <li>
+                <button type="button" phx-click="flash" phx-value-kind="info">Show message</button>
+              </li>
+            </.dropdown>
+            <.tooltip text="Available on hover and keyboard focus"><span>Help</span></.tooltip>
           </div>
         </div>
       </.section>

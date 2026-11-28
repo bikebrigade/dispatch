@@ -3,7 +3,7 @@
     <.button patch={~p"/campaigns/#{@campaign}/messaging"} class="mr-3">
       <Heroicons.chat_bubble_left_right mini class="w-5 h-5 mr-2 -ml-1" /> Messaging
     </.button>
-    <div class="relative inline-block dropdown">
+    <div class="relative inline-block legacy-dropdown">
       <.button class="my-3 mr-3">
         <span class="mr-1">Print</span>
         <Heroicons.chevron_down solid class="w-4 h-4" />
@@ -28,7 +28,7 @@
       </ul>
     </div>
 
-    <div class="relative inline-block dropdown">
+    <div class="relative inline-block legacy-dropdown">
       <.button class="my-3 mr-3">
         <span class="mr-1">Download</span>
         <Heroicons.chevron_down solid class="w-4 h-4" />
@@ -55,7 +55,7 @@
       </ul>
     </div>
 
-    <div class="relative inline-block md:flex dropdown">
+    <div class="relative inline-block md:flex legacy-dropdown">
       <.button
         :if={Enum.count(@riders) > 0}
         patch={~p"/campaigns/#{@campaign}/messaging/riders/"}
