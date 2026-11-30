@@ -45,62 +45,31 @@ defmodule BikeBrigadeWeb.DeliveryLive.Show do
      |> assign(:active_note_task_id, nil)
      |> assign(:note_text, "")
      |> assign(:selfie_error, nil)
+     |> assign(:selfie_failed, false)
      |> allow_upload(:selfie,
        # Extensions too: some browsers report an empty MIME type for HEIC
        accept:
          ~w(image/jpeg image/png image/webp image/heic image/heif .jpg .jpeg .png .webp .heic .heif),
        max_entries: 1,
        max_file_size: 20_000_000,
-       auto_upload: true
+       auto_upload: true,
+       # Save the selfie as soon as it's picked, without an upload button
+       progress: &handle_selfie_progress/3
      )}
   end
 
   @impl Phoenix.LiveView
   def handle_event("validate_selfie", _params, socket) do
-    {:noreply, assign(socket, :selfie_error, nil)}
+    {:noreply, assign(socket, selfie_error: nil, selfie_failed: false)}
   end
 
   def handle_event("cancel_selfie", %{"ref" => ref}, socket) do
-    {:noreply, socket |> cancel_upload(:selfie, ref) |> assign(:selfie_error, nil)}
+    {:noreply,
+     socket |> cancel_upload(:selfie, ref) |> assign(selfie_error: nil, selfie_failed: false)}
   end
 
-  def handle_event("upload_selfie", _params, socket) do
-    {completed, in_progress} = uploaded_entries(socket, :selfie)
-
-    if completed != [] and in_progress == [] do
-      results =
-        consume_uploaded_entries(socket, :selfie, fn %{path: path}, _entry ->
-          case BikeBrigade.Selfies.upload(path, socket.assigns.rider, socket.assigns.campaign) do
-            {:ok, _file} -> {:ok, :uploaded}
-            # Retrying won't turn it into a photo, so drop the entry
-            {:error, :unsupported_format} -> {:ok, :unsupported_format}
-            {:error, _reason} -> {:postpone, :failed}
-          end
-        end)
-
-      case results do
-        [:uploaded] ->
-          {:noreply,
-           socket
-           |> assign(:selfie_error, nil)
-           |> put_flash(:info, "Selfie uploaded. Thank you!")}
-
-        [:unsupported_format] ->
-          {:noreply,
-           assign(
-             socket,
-             :selfie_error,
-             "That file isn't a supported photo. Please choose a JPEG, PNG, WebP, or HEIC photo."
-           )}
-
-        _ ->
-          {:noreply,
-           assign(socket, :selfie_error, "Couldn't upload your selfie. Please try again.")}
-      end
-    else
-      {:noreply,
-       assign(socket, :selfie_error, "Please choose a photo and wait for it to finish loading.")}
-    end
+  def handle_event("retry_selfie", _params, socket) do
+    {:noreply, save_selfie(socket)}
   end
 
   @impl Phoenix.LiveView
@@ -191,6 +160,53 @@ defmodule BikeBrigadeWeb.DeliveryLive.Show do
     {:noreply, socket}
   end
 
+  defp handle_selfie_progress(:selfie, entry, socket) do
+    {_completed, in_progress} = uploaded_entries(socket, :selfie)
+
+    # Wait for every photo, and skip saving when the selection itself is invalid
+    if entry.done? and in_progress == [] and upload_errors(socket.assigns.uploads.selfie) == [] do
+      {:noreply, save_selfie(socket)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  defp save_selfie(socket) do
+    results =
+      consume_uploaded_entries(socket, :selfie, fn %{path: path}, _entry ->
+        case BikeBrigade.Selfies.upload(path, socket.assigns.rider, socket.assigns.campaign) do
+          {:ok, _file} -> {:ok, :uploaded}
+          # Retrying won't turn it into a photo, so drop the entry
+          {:error, :unsupported_format} -> {:ok, :unsupported_format}
+          # Keep the photo so the rider can retry without retaking it
+          {:error, _reason} -> {:postpone, :failed}
+        end
+      end)
+
+    case results do
+      [:uploaded] ->
+        socket
+        |> assign(selfie_error: nil, selfie_failed: false)
+        |> put_flash(:info, "Selfie uploaded. Thank you!")
+
+      [:unsupported_format] ->
+        assign(socket,
+          selfie_error:
+            "That file isn't a supported photo. Please choose a JPEG, PNG, WebP, or HEIC photo.",
+          selfie_failed: false
+        )
+
+      [] ->
+        socket
+
+      _ ->
+        assign(socket,
+          selfie_error: "Couldn't upload your selfie. Please try again.",
+          selfie_failed: true
+        )
+    end
+  end
+
   defp selfie_upload_error(:too_large), do: "Photo must be smaller than 20 MB."
   defp selfie_upload_error(:too_many_files), do: "Please choose one photo."
   defp selfie_upload_error(:not_accepted), do: "Choose a JPEG, PNG, WebP, or HEIC photo."
@@ -207,7 +223,10 @@ defmodule BikeBrigadeWeb.DeliveryLive.Show do
   end
 
   defp selfie_describedby(upload) do
-    Enum.join(["selfie-help" | selfie_error_ids(upload)], " ")
+    case selfie_error_ids(upload) do
+      [] -> nil
+      ids -> Enum.join(ids, " ")
+    end
   end
 
   defp refresh_rider_tasks(socket) do
