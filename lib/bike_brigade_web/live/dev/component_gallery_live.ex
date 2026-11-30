@@ -103,6 +103,40 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
     )
   end
 
+  # Full class names, not interpolated, so Tailwind's source scan generates them
+  defp alert_variants do
+    [
+      {"Solid (default)",
+       [
+         info: "alert-info",
+         success: "alert-success",
+         warning: "alert-warning",
+         error: "alert-error"
+       ]},
+      {"Soft (alert-soft)",
+       [
+         info: "alert-info alert-soft",
+         success: "alert-success alert-soft",
+         warning: "alert-warning alert-soft",
+         error: "alert-error alert-soft"
+       ]},
+      {"Outline (alert-outline)",
+       [
+         info: "alert-info alert-outline",
+         success: "alert-success alert-outline",
+         warning: "alert-warning alert-outline",
+         error: "alert-error alert-outline"
+       ]},
+      {"Dash (alert-dash)",
+       [
+         info: "alert-info alert-dash",
+         success: "alert-success alert-dash",
+         warning: "alert-warning alert-dash",
+         error: "alert-error alert-dash"
+       ]}
+    ]
+  end
+
   attr :title, :string, required: true
   slot :inner_block, required: true
 
@@ -320,6 +354,17 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
             <.link navigate={~p"/dev/components"} class="link">Edit</.link>
           </:action>
         </.table>
+      </.section>
+
+      <.section title="Alerts: colors and variants">
+        <div class="grid gap-6 md:grid-cols-2">
+          <div :for={{variant, alerts} <- alert_variants()} class="flex flex-col gap-2">
+            <h3 class="text-xs font-medium text-base-content/60">{variant}</h3>
+            <div :for={{kind, class} <- alerts} role="alert" class={["alert", class]}>
+              <span><span class="font-semibold">{kind}</span>: alert text</span>
+            </div>
+          </div>
+        </div>
       </.section>
 
       <.section title="Flash, modal, slide-over">
