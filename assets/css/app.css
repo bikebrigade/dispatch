@@ -212,3 +212,54 @@
     min-height: var(--app-height);
   }
 }
+
+/*
+  daisyUI adjustments for this app (see docs/daisyui-migration.md).
+*/
+@layer base {
+  /* daisyUI's .link only underlines; our links are primary. Variants like link-error still win. */
+  .link {
+    color: var(--color-primary);
+  }
+
+  .link:hover {
+    color: color-mix(in oklab, var(--color-primary) 80%, var(--color-base-content));
+  }
+}
+
+@layer components {
+  /* Focused fields use the brand color; error fields keep their own. */
+  .input:not(.input-error):is(:focus, :focus-within),
+  .select:not(.select-error):is(:focus, :focus-within),
+  .textarea:not(.textarea-error):focus {
+    --input-color: var(--color-primary);
+  }
+
+  /* Orange on a pale tint is too faint; darken warning text for the light variants. */
+  .alert-warning:is(.alert-soft, .alert-outline, .alert-dash) {
+    color: color-mix(in oklab, var(--color-warning) 45%, var(--color-base-content));
+  }
+
+  /*
+    An open modal box keeps translate/scale set, which makes it the containing block for
+    fixed children, so a form's flash would render inside the box. `none` keeps the toast
+    anchored to the viewport.
+  */
+  .modal-open > .modal-box {
+    /* !important: daisyUI's open selector is an :is() list with (0,4,0) specificity */
+    translate: none !important;
+    scale: none !important;
+  }
+}
+
+@layer utilities {
+  /* iOS Safari zooms the page when a focused field is under 16px. */
+  @media (width < 48rem) {
+    .input,
+    .select,
+    .textarea,
+    .file-input {
+      font-size: 1rem;
+    }
+  }
+}
