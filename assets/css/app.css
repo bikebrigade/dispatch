@@ -211,7 +211,7 @@
   daisyUI adjustments for this app (see docs/daisyui-migration.md).
 */
 @layer base {
-  /* daisyUI's .link only underlines; our links are primary. Variants like link-error still win. */
+  /* daisyUI's .link inherits the text color; our links are primary. Variants like link-error still win. */
   .link {
     color: var(--color-primary);
   }
@@ -236,8 +236,8 @@
 
 @layer utilities {
   /*
-    These two override daisyUI rules that are emitted in the utilities layer, so they
-    have to live here too; their higher specificity then wins.
+    These override daisyUI rules that are emitted in nested layers inside utilities, so
+    they have to live here too; unlayered rules here beat daisyUI's nested ones.
   */
   /* Focused fields use the brand color; error fields keep their own. */
   .input:not(.input-error):is(:focus, :focus-within),
@@ -249,6 +249,32 @@
   /* Orange on a pale tint is too faint; darken warning text for the light variants. */
   .alert-warning:is(.alert-soft, .alert-outline, .alert-dash) {
     color: color-mix(in oklab, var(--color-warning) 45%, var(--color-base-content));
+  }
+
+  /* Green on a pale tint is just under 4.5:1; darken success text for the soft variants. */
+  .btn-success.btn-soft {
+    --btn-rest-fg: color-mix(in oklab, var(--color-success) 75%, var(--color-base-content));
+  }
+
+  .alert-success:is(.alert-soft, .alert-outline, .alert-dash) {
+    color: color-mix(in oklab, var(--color-success) 75%, var(--color-base-content));
+  }
+
+  /* Read-only fields still hold values people need to read (daisyUI fades them to 40%). */
+  .input:is(:disabled, [disabled]),
+  .input:has(> input[disabled]) input,
+  .select:is(:disabled, [disabled]),
+  .textarea:is(:disabled, [disabled]) {
+    color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  }
+
+  /* Links stay unadorned until hovered, as before daisyUI; color marks them as links. */
+  .link {
+    text-decoration-line: none;
+  }
+
+  .link:hover {
+    text-decoration-line: underline;
   }
 
   /* iOS Safari zooms the page when a focused field is under 16px. */

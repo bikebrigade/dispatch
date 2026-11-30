@@ -48,7 +48,7 @@
     <.link
       phx-click={JS.push("delete", value: %{id: campaign.id})}
       data-confirm="Are you sure?"
-      class="link"
+      class="link link-error"
     >
       Delete <span class="sr-only">, {campaign_date(campaign)}</span>
     </.link>

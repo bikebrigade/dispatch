@@ -279,7 +279,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Show do
           phx-click={JS.push("unassign_task", value: %{task_id: @task.id})}
           id={"#{@id}-unassign-task-#{@task.id}"}
           color={:red}
-          size={:xsmall}
+          size={:small}
           class="w-full md:w-28"
         >
           Unassign me
@@ -293,7 +293,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Show do
           }
           color={:secondary}
           id={"#{@id}-sign-up-task-#{@task.id}"}
-          size={:xsmall}
+          size={:small}
           class="w-full md:w-28"
           replace
         >
@@ -305,7 +305,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Show do
         <.button
           color={:secondary}
           id={"#{@id}-task-over-#{@task.id}"}
-          size={:xsmall}
+          size={:small}
           class="w-full cursor-not-allowed md:w-28 bg-neutral-100 text-neutral-800"
         >
           Campaign over

@@ -214,9 +214,9 @@
             <div class="flex flex-row items-center justify-start gap-2">
               <div
                 :if={task.delivery_status == :completed}
-                class="inline-flex items-center px-3 py-2 text-sm font-medium text-success bg-success/10 rounded-sm"
+                class="btn btn-success btn-soft pointer-events-none"
               >
-                <Heroicons.check_circle mini class="w-5 h-5 mr-1 -ml-0.5" /> Completed
+                <Heroicons.check_circle mini class="w-5 h-5 -ml-0.5" /> Completed
               </div>
               <.button
                 :if={task.delivery_status in [:pending, :picked_up]}
