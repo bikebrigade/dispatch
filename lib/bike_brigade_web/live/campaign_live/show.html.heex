@@ -1,79 +1,17 @@
 <div class="flex flex-col md:h-[calc(100vh-3rem)]">
-  <div class="flex flex-row flex-wrap items-center md:flex-nowrap">
-    <.button patch={~p"/campaigns/#{@campaign}/messaging"} class="mr-3">
-      <Heroicons.chat_bubble_left_right mini class="w-5 h-5 mr-2 -ml-1" /> Messaging
+  <div class="flex flex-wrap items-center gap-3 py-3">
+    <.button patch={~p"/campaigns/#{@campaign}/messaging"}>
+      <Heroicons.chat_bubble_left_right mini class="w-5 h-5 mr-2 -ml-1" /> Delivery Messages
     </.button>
-    <div class="relative inline-block legacy-dropdown">
-      <.button class="my-3 mr-3">
-        <span class="mr-1">Print</span>
-        <Heroicons.chevron_down solid class="w-4 h-4" />
-      </.button>
-      <ul class="absolute z-10 hidden pt-1 text-gray-700 dropdown-menu">
-        <li>
-          <.link
-            href={~p"/campaigns/#{@campaign}/printable/assignments"}
-            class="block py-2 bg-gray-200 rounded-t hover:bg-gray-400 px-14 whitespace-nowrap"
-          >
-            Assignments
-          </.link>
-        </li>
-        <li>
-          <.link
-            href={~p"/campaigns/#{@campaign}/printable/safety_check"}
-            class="block py-2 bg-gray-200 rounded-t hover:bg-gray-400 px-14 whitespace-nowrap"
-          >
-            Safety Check Tracker
-          </.link>
-        </li>
-      </ul>
-    </div>
-
-    <div class="relative inline-block legacy-dropdown">
-      <.button class="my-3 mr-3">
-        <span class="mr-1">Download</span>
-        <Heroicons.chevron_down solid class="w-4 h-4" />
-      </.button>
-      <ul class="absolute z-10 hidden pt-1 text-gray-700 dropdown-menu">
-        <li>
-          <.link
-            href={~p"/campaigns/#{@campaign}/download_assignments"}
-            download
-            class="block py-2 bg-gray-200 rounded-t hover:bg-gray-400 px-14 whitespace-nowrap"
-          >
-            Assignments
-          </.link>
-        </li>
-        <li>
-          <.link
-            href={~p"/campaigns/#{@campaign}/download_results"}
-            download
-            class="block py-2 bg-gray-200 rounded-t hover:bg-gray-400 px-14 whitespace-nowrap"
-          >
-            Results
-          </.link>
-        </li>
-      </ul>
-    </div>
-
-    <div class="relative inline-block md:flex legacy-dropdown">
-      <.button
-        :if={Enum.count(@riders) > 0}
-        patch={~p"/campaigns/#{@campaign}/messaging/riders/"}
-        class="w-40 my-3 mr-3"
-      >
-        Rider Messaging
-      </.button>
-    </div>
-    <div class="flex w-full md:justify-end">
-      <div class="flex space-x-1">
-        <.button color={:white} patch={~p"/campaigns/#{@campaign}/show/edit"}>
-          Edit
-        </.button>
-        <.button patch={~p"/campaigns/#{@campaign}/bulk_message"}>
-          Bulk Message
-        </.button>
-      </div>
-    </div>
+    <.button
+      :if={map_size(@riders) > 0}
+      navigate={~p"/messages/inbox?tab=campaigns&context=#{@campaign.id}"}
+    >
+      Message Riders
+    </.button>
+    <.button color={:white} patch={~p"/campaigns/#{@campaign}/show/edit"} class="ml-auto">
+      Edit
+    </.button>
   </div>
   <div class="flex my-5 space-x-2">
     <div class="flex justify-between flex-1">
@@ -226,21 +164,6 @@
   <:cancel>Cancel</:cancel>
 </.slideover>
 
-<.modal
-  :if={@live_action == :bulk_message}
-  id="campaign-modal"
-  show
-  on_cancel={JS.navigate(~p"/campaigns/#{@campaign}")}
->
-  <.live_component
-    module={BikeBrigadeWeb.SmsMessageLive.FormComponent}
-    id={:bulk_message}
-    title={@page_title}
-    initial_riders={Map.values(@riders)}
-    current_user={@current_user}
-    navigate={~p"/campaigns/#{@campaign}"}
-  />
-</.modal>
 <!-- Shows messaging "templating" window for scheduling delivery messages. -->
 <.slideover
   :if={@live_action == :messaging}
@@ -250,35 +173,13 @@
   on_cancel={JS.patch(~p"/campaigns/#{@campaign}")}
 >
   <:title>
-    Campaign Messaging
+    Delivery Messages
   </:title>
   <.live_component
     module={BikeBrigadeWeb.CampaignLive.MessagingFormComponent}
     id={@campaign.id}
     campaign={@campaign}
     riders={@riders}
-    navigate={~p"/campaigns/#{@campaign}"}
-  />
-</.slideover>
-<!-- Show message list for all riders -->
-<.slideover
-  :if={@live_action == :campaign_message_list}
-  id="messaging-riders"
-  show
-  wide
-  on_cancel={JS.patch(~p"/campaigns/#{@campaign}")}
->
-  <:title>
-    Campaign Message List
-  </:title>
-  <.live_component
-    module={BikeBrigadeWeb.CampaignLive.CampaignMessageList}
-    id={@campaign.id}
-    campaign={@campaign}
-    current_user={@current_user}
-    riders={@riders}
-    live_action={@live_action}
-    selected_rider_id={@selected_rider_chat_id}
     navigate={~p"/campaigns/#{@campaign}"}
   />
 </.slideover>

@@ -174,55 +174,50 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       assert has_element?(view, ~s|[data-test-rider-window="1-11"]|)
     end
 
-    test "'Rider Messaging' button is not visible without riders.", %{
+    test "the header links to delivery messages and editing", %{conn: conn, campaign: campaign} do
+      {:ok, view, _html} = live(conn, ~p"/campaigns/#{campaign}")
+
+      refute has_element?(view, "a", "Bulk Message")
+      refute has_element?(view, "button", "Print")
+      refute has_element?(view, "button", "Download")
+      assert has_element?(view, ~s|a[href="/campaigns/#{campaign.id}/show/edit"]|, "Edit")
+
+      view |> element("a", "Delivery Messages") |> render_click()
+      assert_patched(view, ~p"/campaigns/#{campaign}/messaging")
+      assert has_element?(view, "#messaging", "Delivery Messages")
+    end
+
+    test "'Message Riders' button is not visible without riders.", %{
       conn: conn,
       campaign: campaign
     } do
       {:ok, view, _html} = live(conn, ~p"/campaigns/#{campaign}")
-      refute view |> element("a", "Rider Messaging") |> has_element?()
+      refute view |> element("a", "Message Riders") |> has_element?()
     end
   end
 
   describe "Show with riders" do
     setup [:create_campaign_with_riders, :login]
 
-    test "'Rider Messaging' button is visible when campaign has riders", %{
-      conn: conn,
-      campaign: campaign
-    } do
+    test "'Message Riders' opens the campaign in the inbox", %{conn: conn, campaign: campaign} do
       {:ok, view, _html} = live(conn, ~p"/campaigns/#{campaign}")
-      assert view |> element("a", "Rider Messaging") |> has_element?()
+
+      assert view
+             |> element(
+               ~s|a[href="/messages/inbox?tab=campaigns&context=#{campaign.id}"]|,
+               "Message Riders"
+             )
+             |> has_element?()
     end
 
-    test "can open a rider conversation and return to the campaign conversation list", ctx do
-      rider = hd(ctx.riders)
-      message = fixture(:sms_message_from_rider, rider, %{body: "A message from the rider"})
-      list_path = ~p"/campaigns/#{ctx.campaign}/messaging/riders/"
+    test "old rider messaging links redirect to the inbox", ctx do
+      %{conn: conn, campaign: campaign, riders: [rider | _]} = ctx
 
-      {:ok, view, _html} = live(ctx.conn, list_path)
+      assert redirected_to(get(conn, "/campaigns/#{campaign.id}/messaging/riders/")) ==
+               "/messages/inbox?tab=campaigns&context=#{campaign.id}"
 
-      refute has_element?(view, "#campaign-conversation-list.hidden")
-      assert has_element?(view, "#campaign-conversation.hidden")
-
-      view
-      |> element("#conversation-list-item\\:#{rider.id} a")
-      |> render_click()
-
-      assert_patched(view, ~p"/campaigns/#{ctx.campaign}/messaging/riders/#{rider}")
-      assert has_element?(view, "#campaign-conversation-list.hidden")
-      refute has_element?(view, "#campaign-conversation.hidden")
-      refute has_element?(view, "#conversation-component\\:#{rider.id}.hidden")
-      assert has_element?(view, "#message\\:#{message.id}", message.body)
-      assert has_element?(view, "#conversation-form")
-      refute has_element?(view, ~s|#campaign-conversation a[href="/messages/#{rider.id}/tasks"]|)
-
-      view
-      |> element(~s|a[aria-label="Back to conversations"][href="#{list_path}"]|)
-      |> render_click()
-
-      assert_patched(view, list_path)
-      refute has_element?(view, "#campaign-conversation-list.hidden")
-      assert has_element?(view, "#campaign-conversation.hidden")
+      assert redirected_to(get(conn, "/campaigns/#{campaign.id}/messaging/riders/#{rider.id}")) ==
+               "/messages/inbox?tab=campaigns&context=#{campaign.id}&rider=#{rider.id}"
     end
 
     test "Can assign a rider to a task", ctx do
