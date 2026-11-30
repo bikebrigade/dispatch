@@ -261,9 +261,10 @@ defmodule BikeBrigadeWeb.CoreComponents do
       phx-mounted={@autoshow && show("##{@id}")}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       class={[
-        "alert bottom-0 w-[80%] mx-auto left-0 right-0 z-50 m-4 p-3",
+        "alert alert-soft bottom-0 w-[80%] mx-auto left-0 right-0 z-50 m-4 p-3",
         "fixed hidden md:bottom-auto md:m-0 md:left-auto md:top-2 md:right-2 md:w-96 md:z-50 md:rounded-lg md:p-3 md:shadow-md md:shadow-base-content/5",
-        @kind == :info && "alert-info",
+        # :info is what we use for confirmations ("Success!"), so it's green
+        @kind == :info && "alert-success",
         @kind == :warn && "alert-warning",
         @kind == :error && "alert-error"
       ]}
