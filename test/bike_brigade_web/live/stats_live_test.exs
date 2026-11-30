@@ -15,7 +15,7 @@ defmodule BikeBrigadeWeb.StatsLive.LeaderboardTest do
              |> Enum.filter(fn f -> Floki.text(f) == "Anonymous" end)
              |> length() == 7
 
-      refute leaderboard_live |> element("a", "Show All Riders") |> has_element?()
+      refute leaderboard_live |> element("button", "Show All Riders") |> has_element?()
     end
 
     test "Cannot trigger the anonymous toggle while as a non-dispatcher", %{conn: conn} do
@@ -31,7 +31,7 @@ defmodule BikeBrigadeWeb.StatsLive.LeaderboardTest do
              |> Enum.filter(fn f -> Floki.text(f) == "Anonymous" end)
              |> length() == 7
 
-      refute leaderboard_live |> element("a", "Show All Riders") |> has_element?()
+      refute leaderboard_live |> element("button", "Show All Riders") |> has_element?()
     end
   end
 
@@ -40,7 +40,7 @@ defmodule BikeBrigadeWeb.StatsLive.LeaderboardTest do
 
     test "can see the 'Show All Riders' button", %{conn: conn} do
       {:ok, leaderboard_live, _html} = live(conn, ~p"/leaderboard")
-      assert leaderboard_live |> element("a", "Show All Riders") |> has_element?()
+      assert leaderboard_live |> element("button", "Show All Riders") |> has_element?()
     end
 
     test "Toggling the button will deanonymoize all riders'", %{conn: conn} do
@@ -52,7 +52,7 @@ defmodule BikeBrigadeWeb.StatsLive.LeaderboardTest do
              |> Enum.filter(fn f -> Floki.text(f) == "Anonymous" end)
              |> length() == 7
 
-      leaderboard_live |> element("a", "Show All Riders") |> render_click()
+      leaderboard_live |> element("button", "Show All Riders") |> render_click()
 
       assert render(leaderboard_live)
              |> Floki.parse_document!()

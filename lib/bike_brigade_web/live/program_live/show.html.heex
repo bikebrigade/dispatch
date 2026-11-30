@@ -48,7 +48,7 @@
     <.link
       phx-click={JS.push("delete", value: %{id: campaign.id})}
       data-confirm="Are you sure?"
-      class="link"
+      class="link link-error"
     >
       Delete <span class="sr-only">, {campaign_date(campaign)}</span>
     </.link>
@@ -74,13 +74,14 @@
   <:cancel>Cancel</:cancel>
 </.slideover>
 
-<.modal
+<.slideover
   :if={@live_action == :new_campaign}
   id="program-modal"
   show
   on_cancel={JS.navigate(~p"/programs/#{@program}")}
 >
   <:title>New Campaign</:title>
+
   <.live_component
     module={BikeBrigadeWeb.CampaignLive.FormComponent}
     id={:new}
@@ -89,4 +90,6 @@
     campaign={@campaign}
     navigate={~p"/programs/#{@program}"}
   />
-</.modal>
+  <:confirm form="campaign-form" type="submit" phx-disable-with="Saving...">Save</:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>

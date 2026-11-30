@@ -7,6 +7,22 @@ on:
     branches: [ main ]
 
 jobs:
+  ui-lint:
+    name: UI lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test UI lint checker
+        run: node --test scripts/lint_ui.test.mjs
+      # Report migration debt until strict linting is enabled in Phase 4.
+      - name: Report hard-coded UI colors
+        run: scripts/lint_ui
+
   build:
     name: Build and test
     runs-on: ubuntu-latest

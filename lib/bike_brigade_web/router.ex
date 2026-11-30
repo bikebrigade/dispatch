@@ -143,9 +143,6 @@ defmodule BikeBrigadeWeb.Router do
       live "/campaigns/:id", CampaignLive.Show, :show
       live "/campaigns/:id/show/edit", CampaignLive.Show, :edit
       live "/campaigns/:id/messaging", CampaignLive.Show, :messaging
-      live "/campaigns/:id/messaging/riders/", CampaignLive.Show, :campaign_message_list
-      live "/campaigns/:id/messaging/riders/:rider_id", CampaignLive.Show, :campaign_message_list
-      live "/campaigns/:id/bulk_message", CampaignLive.Show, :bulk_message
       live "/campaigns/:id/add_rider", CampaignLive.Show, :add_rider
       live "/campaigns/:id/edit_rider/:rider_id", CampaignLive.Show, :edit_rider
       live "/campaigns/:id/tasks/new", CampaignLive.Show, :new_task
@@ -214,6 +211,10 @@ defmodule BikeBrigadeWeb.Router do
 
     get "/campaigns/:id/download_assignments", CampaignController, :download_assignments
     get "/campaigns/:id/download_results", CampaignController, :download_results
+
+    # The campaign page's rider messaging moved to the inbox; keep old links working.
+    get "/campaigns/:id/messaging/riders", CampaignController, :rider_messages
+    get "/campaigns/:id/messaging/riders/:rider_id", CampaignController, :rider_messages
   end
 
   scope "/", BikeBrigadeWeb do

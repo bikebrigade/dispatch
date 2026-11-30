@@ -6,6 +6,17 @@ defmodule BikeBrigadeWeb.CampaignController do
 
   alias BikeBrigadeWeb.CampaignHelpers
 
+  @doc """
+  Old links to the campaign page's rider messaging slideover open the campaign in the inbox.
+  """
+  def rider_messages(conn, %{"id" => id} = params) do
+    query =
+      [tab: "campaigns", context: id, rider: params["rider_id"]]
+      |> Enum.reject(fn {_, value} -> is_nil(value) end)
+
+    redirect(conn, to: ~p"/messages/inbox?#{query}")
+  end
+
   def download_assignments(conn, %{"id" => id}) do
     campaign = Delivery.get_campaign(id)
     {_riders, tasks} = Delivery.campaign_riders_and_tasks(campaign)

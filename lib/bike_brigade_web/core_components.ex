@@ -22,108 +22,110 @@ defmodule BikeBrigadeWeb.CoreComponents do
       <.button patch={~p"/campaigns/new"} class="ml-2">
       <.button type="submit" phx-click={hide_scheduling()} color={:secondary} class="ml-3">
   """
-  attr :type, :string
+  attr :type, :string, default: nil
 
-  attr :size, :atom,
-    default: :medium,
-    values: [:xxsmall, :xsmall, :small, :medium, :large, :xlarge]
+  attr :variant, :any,
+    default: nil,
+    doc: "primary, secondary, neutral, success, warning, error, info, outline, ghost or link"
+
+  attr :size, :any, default: :medium
 
   attr :color, :atom,
     default: :primary,
     values: [:primary, :secondary, :white, :green, :red, :lightred, :clear, :black, :disabled]
 
-  attr :rounded, :atom,
-    default: :normal,
-    values: [:none, :small, :normal, :medium, :full]
+  attr :rounded, :atom, default: :normal, values: [:none, :small, :normal, :medium, :full]
+  attr :class, :any, default: nil
 
-  attr :class, :string, default: nil
-  attr :rest, :global, include: ~w(href patch navigate disabled replace method)
+  attr :rest, :global,
+    include: ~w(href patch navigate disabled replace method target rel download name value form)
+
   slot :inner_block, required: true
 
-  @button_base_classes [
-    # No border color here: each color sets exactly one, since two conflicting
-    # border-color classes resolve by stylesheet order, not by class order.
-    "inline-flex text-center items-center justify-center border",
-    "font-medium shadow-xs focus:outline-hidden focus:ring-2 focus:ring-offset-2",
-    "disabled:hover:cursor-not-allowed disabled:opacity-25"
-  ]
+  def button(assigns) do
+    link = Enum.any?([:href, :patch, :navigate], &assigns.rest[&1])
+    # A :disabled link (e.g. "Completed" on a past campaign) still navigates, styled as muted
+    disabled_link = link && assigns.color == :disabled && !assigns.variant
 
-  # TODO I have a button in messaging form component with
-  # phx-submit-loading:opacity-25 hover:phx-submit-loading:cursor-not-allowed phx-submit-loading:pointer-events-none
-  # Add this as an option (disable-if-loading) if we need it again
+    variant =
+      cond do
+        assigns.variant -> to_string(assigns.variant)
+        disabled_link -> "soft"
+        true -> button_color(assigns.color)
+      end
 
-  def button(%{type: type} = assigns) when is_binary(type) do
-    assigns = assign(assigns, :button_base_classes, @button_base_classes)
+    disabled = assigns.rest[:disabled] || (assigns.color == :disabled && !disabled_link)
+
+    assigns =
+      assigns
+      |> assign(:link, link)
+      |> assign(:disabled, disabled)
+      |> assign(:classes, [
+        "btn",
+        button_variant(variant),
+        button_size(assigns.size),
+        button_rounded(assigns.rounded),
+        disabled && "btn-disabled",
+        assigns.class
+      ])
 
     ~H"""
+    <.link :if={@link && !@disabled} class={@classes} {@rest}>
+      {render_slot(@inner_block)}
+    </.link>
     <button
-      type={@type}
-      class={
-        @button_base_classes ++
-          [button_size(@size), button_color(@color), button_rounded(@rounded), @class]
-      }
-      {@rest}
+      :if={!@link || @disabled}
+      type={@type || if(@rest[:"phx-click"], do: "button", else: "submit")}
+      class={@classes}
+      {Map.drop(@rest, [:href, :patch, :navigate, :replace, :method, :target, :rel, :download])}
+      disabled={@disabled}
     >
       {render_slot(@inner_block)}
     </button>
     """
   end
 
-  def button(assigns) do
-    assigns = assign(assigns, :button_base_classes, @button_base_classes)
-
-    ~H"""
-    <.link
-      class={
-        @button_base_classes ++
-          [button_size(@size), button_color(@color), button_rounded(@rounded), @class]
-      }
-      {@rest}
-    >
-      {render_slot(@inner_block)}
-    </.link>
-    """
-  end
-
   defp button_size(size) do
-    case size do
-      :xxsmall -> "p-0 text-xs"
-      :xsmall -> "px-2.5 py-1.5 text-xs"
-      :small -> "px-3 py-2 text-sm leading-4"
-      :medium -> "px-4 py-2 text-sm"
-      :large -> "px-4 py-2 text-base"
-      :xlarge -> "px-6 py-3 text-base"
+    case to_string(size) do
+      "xxsmall" -> "btn-xs p-0"
+      size when size in ["xsmall", "xs"] -> "btn-xs"
+      size when size in ["small", "sm"] -> "btn-sm"
+      size when size in ["medium", "md"] -> "btn-md"
+      size when size in ["large", "lg"] -> "btn-lg"
+      size when size in ["xlarge", "xl"] -> "btn-xl"
     end
   end
 
   defp button_color(color) do
     case color do
-      :primary ->
-        "border-transparent text-white bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500"
+      :primary -> "primary"
+      :secondary -> "secondary"
+      :white -> "soft"
+      :green -> "success"
+      :red -> "error"
+      :lightred -> "error-outline"
+      :clear -> "ghost"
+      :black -> "neutral"
+      :disabled -> "neutral"
+    end
+  end
 
-      :secondary ->
-        "border-transparent text-indigo-700 bg-indigo-100 hover:bg-indigo-200 focus:ring-indigo-500"
-
-      :white ->
-        "border-gray-300 text-gray-700 bg-white hover:bg-gray-50 focus:ring-indigo-500"
-
-      :green ->
-        "border-transparent text-white bg-green-700 focus:ring-green-600 hover:bg-green-800"
-
-      :red ->
-        "border-transparent text-white bg-red-600 hover:bg-red-700 focus:ring-red-500"
-
-      :lightred ->
-        "border-transparent text-red-700 bg-red-100 hover:bg-red-200 focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
-
-      :clear ->
-        "border-transparent text-gray-400 bg-white hover:text-gray-500 focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-
-      :black ->
-        "border-gray-300 text-white bg-black hover:bg-white hover:text-black"
-
-      :disabled ->
-        "border-gray-300 text-neutral-900 bg-neutral-100 cursor-not-allowed"
+  defp button_variant(variant) do
+    case variant do
+      "primary" -> "btn-primary"
+      "secondary" -> "btn-secondary"
+      "accent" -> "btn-accent"
+      "neutral" -> "btn-neutral"
+      "success" -> "btn-success"
+      "warning" -> "btn-warning"
+      "error" -> "btn-error"
+      "info" -> "btn-info"
+      "outline" -> "btn-outline"
+      "ghost" -> "btn-ghost"
+      "link" -> "btn-link"
+      "soft" -> "btn-soft"
+      "error-outline" -> "btn-error btn-outline"
+      "error-soft" -> "btn-error btn-soft"
     end
   end
 
@@ -131,7 +133,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
     case rounded do
       :none -> "rounded-none"
       :small -> "rounded-xs"
-      :normal -> "rounded-sm"
+      :normal -> nil
       :medium -> "rounded-md"
       :full -> "rounded-full"
     end
@@ -157,12 +159,12 @@ defmodule BikeBrigadeWeb.CoreComponents do
       </div>
       <div
         data-collapsible-controls
-        class="hidden absolute inset-x-0 bottom-0 p-1.5 text-center bg-white/90"
+        class="hidden absolute inset-x-0 bottom-0 p-1.5 text-center bg-base-100/90"
       >
         <button
           data-collapsible-toggle
           type="button"
-          class="inline-flex items-center px-2.5 py-1.5 border border-gray-300 shadow-xs text-xs font-medium rounded-sm text-gray-700 bg-white hover:bg-gray-50 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+          class="btn btn-outline btn-xs"
         >
           Show More...
         </button>
@@ -187,7 +189,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
   def date(%{rest: rest} = assigns) when is_clickable(rest) do
     ~H"""
     <.link
-      class={"inline-flex border border-gray-400 rounded-sm hover:bg-indigo-50 #{@class}"}
+      class={"inline-flex border border-base-content/20 rounded-sm hover:bg-primary/10 #{@class}"}
       {@rest}
     >
       <.date_inner date={@date} />
@@ -197,7 +199,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   def date(assigns) do
     ~H"""
-    <div class={"inline-flex border border-gray-400 rounded-sm #{@class}"} {@rest}>
+    <div class={"inline-flex border border-base-content/20 rounded-sm #{@class}"} {@rest}>
       <.date_inner date={@date} />
     </div>
     """
@@ -208,16 +210,16 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
     ~H"""
     <time datetime={@date} class="inline-flex items-center p-1 text-center">
-      <span class="mr-1 text-sm font-semibold text-gray-500">
+      <span class="mr-1 text-sm font-semibold text-base-content/60">
         {Calendar.strftime(@date, "%a")}
       </span>
-      <span class="mr-1 text-sm font-bold text-gray-600">
+      <span class="mr-1 text-sm font-bold text-base-content/70">
         {Calendar.strftime(@date, "%d")}
       </span>
       <span class="text-sm font-semibold">
         {Calendar.strftime(@date, "%b")}
       </span>
-      <Icons.circle :if={@date == @today} class="w-2 h-2 ml-1 text-indigo-400" />
+      <Icons.circle :if={@date == @today} class="w-2 h-2 ml-1 text-primary" />
       <span :if={@date.year != @today.year} class="ml-1 text-sm font-semibold">
         {Calendar.strftime(@date, "%y")}
       </span>
@@ -238,6 +240,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
   attr :title, :string, default: nil
   attr :rest, :global
   attr :kind, :atom, doc: "one of :info, :warn, :error used for styling and flash lookup"
+  attr :class, :any, default: nil
   attr :autoshow, :boolean, default: true, doc: "wether to auto show the flash on mount"
   attr :close, :boolean, default: true, doc: "whether the flash can be closed"
 
@@ -248,13 +251,13 @@ defmodule BikeBrigadeWeb.CoreComponents do
   slot :inner_block, doc: "the optional inner block that renders the flash message"
 
   def flash(assigns) do
-    # A distinct id per kind, so showing/hiding one flash doesn't affect another on the page
     assigns = assign_new(assigns, :id, fn -> "flash-#{assigns.kind}" end)
 
     ~H"""
     <div
       :if={msg = render_slot(@inner_block) || Phoenix.Flash.get(@flash, @kind)}
       id={@id}
+      role="alert"
       phx-hook={@autoshow && @close && "Flash"}
       data-dismiss-after={@dismiss_after}
       data-show={show("##{@id}")}
@@ -262,31 +265,89 @@ defmodule BikeBrigadeWeb.CoreComponents do
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       class={
         [
-          "alert alert-soft bottom-0 w-[80%] mx-auto left-0 right-0 z-50 m-4 p-3",
-          "fixed hidden md:bottom-auto md:m-0 md:left-auto md:top-2 md:right-2 md:w-96 md:z-50 md:rounded-lg md:p-3 md:shadow-md md:shadow-base-content/5",
+          "alert alert-soft fixed bottom-4 inset-x-4 z-50 w-auto shadow-lg md:bottom-auto md:inset-x-auto md:top-4 md:right-4 md:w-96",
+          !@autoshow && "hidden",
           # :info is what we use for confirmations ("Success!"), so it's green
           @kind == :info && "alert-success",
           @kind == :warn && "alert-warning",
-          @kind == :error && "alert-error"
+          @kind == :error && "alert-error",
+          @class
         ]
       }
       {@rest}
     >
-      <button :if={@close} type="button" class="absolute p-2 group top-2 right-1" aria-label="Close">
-        <Heroicons.x_mark solid class="w-5 h-5 stroke-current opacity-40 group-hover:opacity-70" />
-      </button>
-      <div class="flex items-center sm:flex md:justify-start md:flex-col md:items-start">
-        <p
-          :if={@title}
-          class="flex items-center gap-1.5 text-[0.8125rem] font-semibold leading-6 mr-2"
-        >
-          <Heroicons.information_circle :if={@kind == :info} mini class="w-4 h-4" />
-          <Heroicons.exclamation_circle :if={@kind == :error} mini class="w-4 h-4" />
-          <Heroicons.exclamation_triangle :if={@kind == :warn} mini class="w-4 h-4" />
-          {@title}
-        </p>
-        <p class="md:mt-2 text-[0.8125rem] leading-5">{msg}</p>
+      <Heroicons.check_circle :if={@kind == :info} solid class="size-5 shrink-0" aria-hidden="true" />
+      <Heroicons.exclamation_triangle
+        :if={@kind == :warn}
+        solid
+        class="size-5 shrink-0"
+        aria-hidden="true"
+      />
+      <Heroicons.exclamation_circle
+        :if={@kind == :error}
+        solid
+        class="size-5 shrink-0"
+        aria-hidden="true"
+      />
+      <div>
+        <p :if={@title} class="font-semibold">{@title}</p>
+        <p class="text-sm">{msg}</p>
       </div>
+      <button
+        :if={@close}
+        type="button"
+        class="btn btn-ghost btn-sm btn-square"
+        aria-label="Close"
+      >
+        <Heroicons.x_mark solid class="size-5" />
+      </button>
+    </div>
+    """
+  end
+
+  @doc "Renders flash messages and LiveView connection status in a stack of toasts."
+  attr :flash, :map, required: true
+  attr :id, :string, default: "flash-group"
+
+  def flash_group(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class="toast toast-bottom max-md:inset-x-4 max-md:w-auto md:toast-top md:toast-end z-50"
+      aria-live="polite"
+    >
+      <.flash
+        :for={{kind, title} <- [info: "Success!", warn: "Warning!", error: "Error!"]}
+        id={"#{@id}-#{kind}"}
+        kind={kind}
+        title={title}
+        flash={@flash}
+        class="static! w-full! max-w-96"
+      />
+      <.flash
+        id={"#{@id}-client-error"}
+        kind={:error}
+        title="Connection lost"
+        autoshow={false}
+        close={false}
+        class="static! w-full! max-w-96"
+        phx-disconnected={show(".phx-client-error ##{@id}-client-error")}
+        phx-connected={hide("##{@id}-client-error")}
+      >
+        Attempting to reconnect…
+      </.flash>
+      <.flash
+        id={"#{@id}-server-error"}
+        kind={:error}
+        title="Server connection lost"
+        autoshow={false}
+        close={false}
+        class="static! w-full! max-w-96"
+        phx-disconnected={show(".phx-server-error ##{@id}-server-error")}
+        phx-connected={hide("##{@id}-server-error")}
+      >
+        Attempting to reconnect…
+      </.flash>
     </div>
     """
   end
@@ -310,10 +371,10 @@ defmodule BikeBrigadeWeb.CoreComponents do
     ~H"""
     <button
       type="button"
+      aria-pressed={to_string(@selected)}
       class={[
-        "px-3 justify-center h-6 text-gray-800",
-        "border-2 border-gray-400 border-solid rounded-full hover:border-gray-600",
-        if(@selected, do: "bg-gray-400/50"),
+        "btn btn-xs rounded-full",
+        if(@selected, do: "btn-primary", else: "btn-outline"),
         @class
       ]}
       {@rest}
@@ -338,10 +399,10 @@ defmodule BikeBrigadeWeb.CoreComponents do
     ~H"""
     <header class={[@actions != [] && "sm:flex sm:items-center", @class]}>
       <div class="sm:flex-auto">
-        <h1 class={["font-semibold text-gray-900", if(@small, do: "text-lg", else: "text-xl")]}>
+        <h1 class={["font-semibold text-base-content", if(@small, do: "text-lg", else: "text-xl")]}>
           {render_slot(@inner_block)}
         </h1>
-        <p :if={@subtitle != []} class="mt-2 text-sm text-gray-700">
+        <p :if={@subtitle != []} class="mt-2 text-sm text-base-content/80">
           {render_slot(@subtitle)}
         </p>
       </div>
@@ -359,192 +420,219 @@ defmodule BikeBrigadeWeb.CoreComponents do
       <.input field={{f, :email}} type="email" />
       <.input name="my-input" errors={["oh no!"]} />
   """
-  attr :id, :any
-  attr :name, :any
+  attr :id, :any, default: nil
+  attr :name, :any, default: nil
   attr :label, :string, default: nil
   attr :help_text, :string, default: nil
 
   attr :type, :string,
     default: "text",
-    values: ~w(checkbox color date datetime-local email file hidden month number password
-               range radio search select tel text textarea time url week)
+    values:
+      ~w(checkbox color date datetime-local email file hidden month number password range radio search select tel text textarea time url week)
 
-  attr :value, :any
-  attr :field, :any, doc: "a %Phoenix.HTML.FormField{} struct, for example: f[:email]"
-  attr :errors, :list
-  attr :checked, :boolean, doc: "the checked flag for checkbox inputs"
-  attr :prompt, :string, default: nil, doc: "the prompt for select inputs"
-  attr :options, :list, doc: "the options to pass to Phoenix.HTML.Form.options_for_select/2"
-  attr :multiple, :boolean, default: false, doc: "the multiple flag for select inputs"
-  attr :extra_class, :string, default: nil, doc: "extra classes to include in the input"
-  attr :rest, :global, include: ~w(autocomplete checked disabled form max maxlength min minlength
-                                   multiple pattern placeholder readonly required size step)
+  attr :value, :any, default: nil
+  attr :field, :any, default: nil
+  attr :errors, :list, default: []
+  attr :checked, :boolean
+  attr :prompt, :string, default: nil
+  attr :options, :list, default: []
+  attr :multiple, :boolean, default: false
+  attr :class, :any, default: nil
+  attr :error_class, :any, default: nil
+  attr :extra_class, :any, default: nil, doc: "deprecated alias for class"
+
+  attr :rest, :global,
+    include:
+      ~w(accept autocomplete checked disabled form max maxlength min minlength multiple pattern placeholder readonly required size step rows cols capture)
+
   slot :inner_block
 
   def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
     errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
 
     assigns
-    |> assign(field: nil)
-    |> assign(:errors, Enum.map(errors, &translate_error(&1)))
-    |> assign_new(:id, fn -> field.id end)
-    |> assign_new(:name, fn -> if assigns.multiple, do: field.name <> "[]", else: field.name end)
-    |> assign_new(:value, fn -> field.value end)
+    |> assign(
+      field: nil,
+      errors: Enum.map(errors, &translate_error(&1)),
+      id: assigns.id || field.id,
+      name: assigns.name || if(assigns.multiple, do: field.name <> "[]", else: field.name),
+      value: if(is_nil(assigns.value), do: field.value, else: assigns.value)
+    )
     |> input()
   end
 
-  def input(%{type: "checkbox"} = assigns) do
-    assigns = assign_new(assigns, :checked, fn -> input_equals?(assigns.value, "true") end)
-
+  def input(%{type: "hidden"} = assigns) do
     ~H"""
-    <div class="relative flex items-start">
-      <div class="flex items-center h-5">
-        <input type="hidden" name={@name} value="false" />
-        <input
-          type="checkbox"
-          id={@id || @name}
-          name={@name}
-          value="true"
-          checked={@checked}
-          class="w-4 h-4 text-indigo-600 border-gray-300 checked:border-transparent rounded-sm focus:ring-indigo-500"
-          {@rest}
-        />
-      </div>
-      <div class="ml-3 text-sm">
-        <.label for={@id}>{@label}</.label>
-        <p :if={@help_text} id={"#{@id}-help"} class="text-gray-500">
-          {@help_text}
-        </p>
-      </div>
-    </div>
-    """
-  end
-
-  def input(%{type: "select"} = assigns) do
-    ~H"""
-    <div>
-      <.label for={@id}>{@label}</.label>
-      <select
-        id={@id}
-        name={@name}
-        class="block w-full px-3 py-2 mt-1 bg-white border border-gray-300 rounded-md shadow-xs focus:outline-hidden focus:ring-zinc-500 focus:border-zinc-500 sm:text-sm"
-        multiple={@multiple}
-        {@rest}
-      >
-        <option :if={@prompt}>{@prompt}</option>
-        {Phoenix.HTML.Form.options_for_select(@options, @value)}
-      </select>
-      <p :if={@help_text} class="mt-2 text-sm text-gray-500">
-        {@help_text}
-      </p>
-      <.error :for={msg <- @errors}>{msg}</.error>
-    </div>
-    """
-  end
-
-  def input(%{type: "textarea"} = assigns) do
-    ~H"""
-    <div>
-      <.label for={@id}>{@label}</.label>
-      <textarea
-        id={@id || @name}
-        name={@name}
-        class={[
-          input_border(@errors),
-          "mt-1 block min-h-24 w-full rounded-md border-gray-300 shadow-xs py-[calc(--spacing(2)-1px)] px-[calc(--spacing(3)-1px)]",
-          "text-gray-900 focus:outline-hidden sm:text-sm sm:leading-6",
-          @errors == [] && "border-gray-300 focus:border-indigo-500 focus:ring-indigo-500",
-          "disabled:bg-slate-50 disabled:text-slate-500 disabled:border-slate-200 disabled:shadow-none",
-          @extra_class
-        ]}
-        {@rest}
-      ><%= @value %></textarea>
-      <p :if={@help_text} class="mt-2 text-sm text-gray-500">
-        {@help_text}
-      </p>
-      <.error :for={msg <- @errors}>{msg}</.error>
-    </div>
+    <input
+      type="hidden"
+      id={@id}
+      name={@name}
+      value={Phoenix.HTML.Form.normalize_value("hidden", @value)}
+      {@rest}
+    />
     """
   end
 
   def input(assigns) do
+    id = assigns.id || assigns.name
+
+    describedby =
+      Enum.reject(
+        [
+          assigns.rest[:"aria-describedby"],
+          assigns.help_text && id && "#{id}-help",
+          assigns.errors != [] && id && "#{id}-errors"
+        ],
+        &(&1 in [nil, false, ""])
+      )
+      |> Enum.join(" ")
+
     assigns =
-      case assigns.value do
-        time = %Time{} ->
-          # Truncate time to minutes
-          time =
-            time
-            |> Time.to_string()
-            |> String.slice(0, 5)
-
-          assigns
-          |> assign(:value, time)
-
-        _ ->
-          assigns
-      end
+      assigns
+      |> assign(:id, id)
+      |> assign(:rest, Map.delete(assigns.rest, :"aria-describedby"))
+      |> assign_new(:checked, fn ->
+        assigns.type == "checkbox" && Phoenix.HTML.Form.normalize_value("checkbox", assigns.value)
+      end)
+      |> assign(:describedby, if(describedby == "", do: nil, else: describedby))
+      |> assign(:control_class, [
+        input_class(assigns.type),
+        assigns.errors != [] && input_error_class(assigns.type),
+        assigns.errors != [] && assigns.error_class,
+        assigns.extra_class,
+        assigns.class
+      ])
 
     ~H"""
-    <div>
-      <.label for={@id}>{@label}</.label>
-      <input
-        type={@type}
+    <fieldset class="fieldset min-w-0">
+      <legend :if={@label && @type != "checkbox"} class="fieldset-legend pb-1">
+        <label for={@id}>{@label}</label>
+      </legend>
+      <label :if={@type == "checkbox"} class="label cursor-pointer gap-2 text-sm text-base-content">
+        <input type="hidden" name={@name} value="false" {Map.take(@rest, [:disabled, :form])} />
+        <input
+          type="checkbox"
+          id={@id}
+          name={@name}
+          value="true"
+          checked={@checked}
+          class={@control_class}
+          aria-invalid={@errors != [] && "true"}
+          aria-describedby={@describedby}
+          {@rest}
+        />
+        {@label}
+      </label>
+      <select
+        :if={@type == "select"}
+        id={@id}
         name={@name}
-        id={@id || @name}
-        value={@value}
-        class={[
-          input_border(@errors),
-          "mt-1 block w-full rounded-md border-gray-300 shadow-xs py-[calc(--spacing(2)-1px)] px-[calc(--spacing(3)-1px)]",
-          "text-gray-900 focus:outline-hidden sm:text-sm sm:leading-6",
-          @errors == [] && "border-gray-300 focus:border-indigo-500 focus:ring-indigo-500",
-          "disabled:bg-slate-50 disabled:text-slate-500 disabled:border-slate-200 disabled:shadow-none",
-          @extra_class
-        ]}
+        multiple={@multiple}
+        aria-label={@label}
+        aria-invalid={@errors != [] && "true"}
+        aria-describedby={@describedby}
+        class={@control_class}
+        {@rest}
+      >
+        <option :if={@prompt} value="">{@prompt}</option>
+        {Phoenix.HTML.Form.options_for_select(@options, @value)}
+      </select>
+      <textarea
+        :if={@type == "textarea"}
+        id={@id}
+        name={@name}
+        aria-label={@label}
+        aria-invalid={@errors != [] && "true"}
+        aria-describedby={@describedby}
+        class={@control_class}
+        {@rest}
+      ><%= Phoenix.HTML.Form.normalize_value("textarea", @value) %></textarea>
+      <input
+        :if={@type not in ["checkbox", "select", "textarea"]}
+        type={@type}
+        id={@id}
+        name={@name}
+        value={@type != "file" && input_value(@type, @value)}
+        aria-label={@label}
+        aria-invalid={@errors != [] && "true"}
+        aria-describedby={@describedby}
+        class={@control_class}
         {@rest}
       />
-      <p :if={@help_text} class="mt-2 text-sm text-gray-500">
+      <p
+        :if={@help_text}
+        id={@id && "#{@id}-help"}
+        class={["text-sm text-base-content/60", @type == "checkbox" && "pl-7"]}
+      >
         {@help_text}
       </p>
-      <.error :for={msg <- @errors}>{msg}</.error>
-    </div>
+      <div :if={@errors != []} id={@id && "#{@id}-errors"}>
+        <.error :for={msg <- @errors}>{msg}</.error>
+      </div>
+    </fieldset>
     """
   end
+
+  defp input_value("time", %Time{} = value), do: value |> Time.to_string() |> String.slice(0, 5)
+  defp input_value(type, value), do: Phoenix.HTML.Form.normalize_value(type, value)
+
+  defp input_class("checkbox"), do: "checkbox checkbox-sm checkbox-primary"
+  defp input_class("radio"), do: "radio radio-sm radio-primary"
+  defp input_class("select"), do: "select w-full"
+  defp input_class("textarea"), do: "textarea min-h-24 w-full"
+  defp input_class("file"), do: "file-input w-full"
+  defp input_class("range"), do: "range range-primary w-full"
+  defp input_class("time"), do: "input w-full min-w-36"
+  defp input_class(_), do: "input w-full"
+
+  defp input_error_class("checkbox"), do: "checkbox-error"
+  defp input_error_class("radio"), do: "radio-error"
+  defp input_error_class("select"), do: "select-error"
+  defp input_error_class("textarea"), do: "textarea-error"
+  defp input_error_class("file"), do: "file-input-error"
+  defp input_error_class("range"), do: "range-error"
+  defp input_error_class(_), do: "input-error"
 
   attr :enabled, :boolean, required: true
   attr :label, :string, default: nil
-  attr :rest, :global
+  attr :id, :string, default: nil
+  attr :name, :string, default: nil
+  attr :rest, :global, include: ~w(disabled form value)
 
   def toggle(assigns) do
     ~H"""
-    <div class="flex items-center gap-3">
-      <button
-        type="button"
+    <label class="label cursor-pointer gap-3 text-base-content">
+      <input
+        :if={@name}
+        type="hidden"
+        name={@name}
+        value="false"
+        {Map.take(@rest, [:disabled, :form])}
+      />
+      <input
+        type="checkbox"
         role="switch"
+        id={@id}
+        name={@name}
+        value="true"
+        checked={@enabled}
+        class="toggle toggle-primary"
         aria-checked={to_string(@enabled)}
-        class={[
-          "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2",
-          if(@enabled, do: "bg-indigo-600", else: "bg-gray-200")
-        ]}
         {@rest}
-      >
-        <span class={[
-          "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out",
-          if(@enabled, do: "translate-x-5", else: "translate-x-0")
-        ]} />
-      </button>
-      <span :if={@label} class="text-sm font-medium text-gray-900">{@label}</span>
-    </div>
+      />
+      <span :if={@label}>{@label}</span>
+    </label>
     """
   end
 
-  attr :id, :any
-  attr :name, :any
+  attr :id, :any, default: nil
+  attr :name, :any, default: nil
+  attr :value, :any, default: nil
   attr :label, :string, default: nil
   attr :help_text, :string, default: nil
-  attr :field, :any, doc: "a %Phoenix.HTML.FormField{} struct, for example: f[:email]"
-  attr :errors, :list
-  attr :rest, :global, include: ~w(autocomplete checked disabled form max maxlength min minlength
-                                   multiple pattern placeholder readonly required size step)
+  attr :field, :any, default: nil
+  attr :errors, :list, default: []
+  attr :rest, :global, include: ~w(disabled form required)
 
   slot :radio do
     attr :label, :string
@@ -554,36 +642,46 @@ defmodule BikeBrigadeWeb.CoreComponents do
   def radio_group(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
     errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
 
-    assigns =
-      assigns
-      |> assign_new(:value, fn -> field.value end)
-      |> assign_new(:name, fn -> field.name end)
-      |> assign_new(:errors, fn -> Enum.map(errors, &translate_error(&1)) end)
+    assigns
+    |> assign(
+      field: nil,
+      id: assigns.id || field.id,
+      name: assigns.name || field.name,
+      value: if(is_nil(assigns.value), do: field.value, else: assigns.value),
+      errors: Enum.map(errors, &translate_error(&1))
+    )
+    |> radio_group()
+  end
+
+  def radio_group(assigns) do
+    assigns = assign(assigns, :id, assigns.id || assigns.name)
 
     ~H"""
-    <div>
-      <.label>{@label}</.label>
-      <p :if={@help_text} class="text-sm leading-5 text-gray-500">{@help_text}</p>
-      <fieldset class="mt-4">
-        <div class="space-y-4 sm:flex sm:items-center sm:space-y-0 sm:space-x-10">
-          <div :for={radio <- @radio} class="flex items-center">
-            <input
-              id={"#{@name}_#{radio[:value]}"}
-              name={@name}
-              type="radio"
-              value={Phoenix.HTML.html_escape(radio[:value])}
-              checked={input_equals?(@value, radio[:value])}
-              class="w-4 h-4 text-indigo-600 border-gray-300 checked:border-transparent focus:ring-indigo-500"
-            />
-            <div class="ml-3 text-sm">
-              <.label for={"#{@name}_#{radio[:value]}"}>
-                {radio[:label]}
-              </.label>
-            </div>
-          </div>
-        </div>
-      </fieldset>
-    </div>
+    <fieldset class="fieldset" aria-describedby={@id && "#{@id}-details"}>
+      <legend :if={@label} class="fieldset-legend">{@label}</legend>
+      <div class="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:gap-10">
+        <label
+          :for={{radio, i} <- Enum.with_index(@radio)}
+          class="label cursor-pointer text-base-content"
+        >
+          <input
+            id={@id && "#{@id}_#{i}"}
+            name={@name}
+            type="radio"
+            value={Phoenix.HTML.html_escape(radio[:value])}
+            checked={input_equals?(@value, radio[:value])}
+            aria-invalid={@errors != [] && "true"}
+            class={["radio radio-sm radio-primary", @errors != [] && "radio-error"]}
+            {@rest}
+          />
+          {radio[:label]}
+        </label>
+      </div>
+      <div id={@id && "#{@id}-details"}>
+        <p :if={@help_text} class="text-sm text-base-content/60">{@help_text}</p>
+        <.error :for={msg <- @errors}>{msg}</.error>
+      </div>
+    </fieldset>
     """
   end
 
@@ -620,7 +718,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
         multi={@multi}
         {@rest}
       />
-      <p :if={@help_text} class="mt-2 text-sm text-gray-500">
+      <p :if={@help_text} class="mt-2 text-sm text-base-content/60">
         {@help_text}
       </p>
     </div>
@@ -653,18 +751,12 @@ defmodule BikeBrigadeWeb.CoreComponents do
         selected_user_id={@selected_user_id}
         {@rest}
       />
-      <p :if={@help_text} class="mt-2 text-sm text-gray-500">
+      <p :if={@help_text} class="mt-2 text-sm text-base-content/60">
         {@help_text}
       </p>
     </div>
     """
   end
-
-  defp input_border([] = _errors),
-    do: "border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
-
-  defp input_border([_ | _] = _errors),
-    do: "border-red-300 focus:border-red-500 focus:ring-red-500"
 
   @doc """
   Renders a label.
@@ -674,7 +766,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   def label(assigns) do
     ~H"""
-    <label for={@for} class="block text-sm font-medium text-gray-700">
+    <label for={@for} class="fieldset-legend pb-1 text-xs text-base-content">
       {render_slot(@inner_block)}
     </label>
     """
@@ -688,7 +780,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   def error(assigns) do
     ~H"""
-    <p class="flex gap-3 mt-3 text-sm leading-6 text-error" {@rest}>
+    <p class="flex items-start gap-2 mt-1 text-sm text-error" {@rest}>
       <Heroicons.exclamation_circle mini class="mt-0.5 h-5 w-5 flex-none fill-error" />
       {render_slot(@inner_block)}
     </p>
@@ -708,7 +800,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
   def location(assigns) do
     ~H"""
     <div class="inline-flex shrink-0 leading-normal">
-      <Heroicons.map_pin mini aria-label="Location" class="w-4 h-4 mt-1 mr-1 text-gray-500" />
+      <Heroicons.map_pin mini aria-label="Location" class="w-4 h-4 mt-1 mr-1 text-base-content/60" />
       <div class="grid grid-cols-2 gap-y-0 gap-x-1">
         <div class="col-span-2">{@location.address}</div>
         <div :if={@location.unit} class="text-sm">
@@ -788,70 +880,64 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   def modal(assigns) do
     ~H"""
-    <div id={@id} phx-mounted={@show && show_modal(@id)} class="relative z-50 hidden">
-      <div id={"#{@id}-bg"} class="fixed inset-0 transition-opacity bg-zinc-50/90" aria-hidden="true" />
-      <div
-        class="fixed inset-0 overflow-y-auto"
-        aria-labelledby={"#{@id}-title"}
-        aria-describedby={"#{@id}-description"}
-        role="dialog"
-        aria-modal="true"
-        tabindex="0"
+    <div
+      id={@id}
+      phx-mounted={@show && open_modal(JS.push_focus(to: ":focus"), @id)}
+      phx-remove={hide_modal(@id)}
+      class="modal hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label={@title == [] && "Dialog"}
+      aria-labelledby={@title != [] && "#{@id}-title"}
+      aria-describedby={@subtitle != [] && "#{@id}-description"}
+    >
+      <div id={"#{@id}-bg"} class="fixed inset-0 bg-base-content/40" aria-hidden="true" />
+      <.focus_wrap
+        id={"#{@id}-container"}
+        phx-window-keydown={hide_modal(@on_cancel, @id)}
+        phx-key="escape"
+        phx-click-away={hide_modal(@on_cancel, @id)}
+        class="modal-box relative hidden w-[calc(100%-2rem)] max-w-3xl bg-base-100 p-6 md:p-10"
       >
-        <div class="flex items-center justify-center min-h-full">
-          <div class="w-full max-w-3xl p-4 sm:p-6 lg:py-8">
-            <.focus_wrap
-              id={"#{@id}-container"}
-              phx-mounted={@show && show_modal(@id)}
-              phx-window-keydown={hide_modal(@on_cancel, @id)}
-              phx-key="escape"
-              phx-click-away={hide_modal(@on_cancel, @id)}
-              class="relative hidden p-6 transition bg-white shadow-lg rounded-2xl md:p-14 shadow-zinc-700/10 ring-1 ring-zinc-700/10"
+        <button
+          phx-click={hide_modal(@on_cancel, @id)}
+          type="button"
+          class="btn btn-ghost btn-sm btn-square absolute top-3 right-3"
+          aria-label="Close"
+        >
+          <Heroicons.x_mark solid class="size-5" />
+        </button>
+        <div id={"#{@id}-content"} tabindex="-1" class="[&_header_h1]:pr-10">
+          <header :if={@title != []} class="pr-8">
+            <h2 id={"#{@id}-title"} class="text-lg font-semibold">{render_slot(@title)}</h2>
+            <p
+              :if={@subtitle != []}
+              id={"#{@id}-description"}
+              class="mt-2 text-sm text-base-content/70"
             >
-              <div class="absolute top-6 right-5">
-                <button
-                  phx-click={hide_modal(@on_cancel, @id)}
-                  type="button"
-                  class="flex-none p-3 -m-3 opacity-20 hover:opacity-40"
-                  aria-label="Close"
-                >
-                  <Heroicons.x_mark solid class="w-5 h-5 stroke-current" />
-                </button>
-              </div>
-              <div id={"#{@id}-content"}>
-                <header :if={@title != []}>
-                  <h1 id={"#{@id}-title"} class="text-lg font-semibold leading-8 text-zinc-800">
-                    {render_slot(@title)}
-                  </h1>
-                  <p :if={@subtitle != []} class="mt-2 text-sm leading-6 text-zinc-600">
-                    {render_slot(@subtitle)}
-                  </p>
-                </header>
-                {render_slot(@inner_block)}
-                <div :if={@confirm != [] or @cancel != []} class="flex items-center gap-5 mb-4 ml-6">
-                  <.button
-                    :for={confirm <- @confirm}
-                    id={"#{@id}-confirm"}
-                    type="button"
-                    phx-click={@on_confirm}
-                    phx-disable-with
-                    class="px-3 py-2"
-                  >
-                    {render_slot(confirm)}
-                  </.button>
-                  <.link
-                    :for={cancel <- @cancel}
-                    phx-click={hide_modal(@on_cancel, @id)}
-                    class="text-sm font-semibold leading-6 text-zinc-900 hover:text-zinc-700"
-                  >
-                    {render_slot(cancel)}
-                  </.link>
-                </div>
-              </div>
-            </.focus_wrap>
+              {render_slot(@subtitle)}
+            </p>
+          </header>
+          {render_slot(@inner_block)}
+          <div :if={@confirm != [] or @cancel != []} class="modal-action flex-wrap gap-3">
+            <.button
+              :for={cancel <- @cancel}
+              variant="outline"
+              phx-click={hide_modal(@on_cancel, @id)}
+            >
+              {render_slot(cancel)}
+            </.button>
+            <.button
+              :for={confirm <- @confirm}
+              id={"#{@id}-confirm"}
+              phx-click={@on_confirm}
+              phx-disable-with="Working…"
+            >
+              {render_slot(confirm)}
+            </.button>
           </div>
         </div>
-      </div>
+      </.focus_wrap>
     </div>
     """
   end
@@ -880,7 +966,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
   def simple_form(assigns) do
     ~H"""
     <.form :let={f} for={@for} as={@as} {@rest}>
-      <div class="mt-4 space-y-4 bg-white">
+      <div class="mt-4 space-y-4">
         {render_slot(@inner_block, f)}
         <div :for={action <- @actions} class="flex items-center justify-end gap-6 mt-2">
           {render_slot(action, f)}
@@ -917,98 +1003,84 @@ defmodule BikeBrigadeWeb.CoreComponents do
     ~H"""
     <div
       id={@id}
-      phx-mounted={@show && show_slideover(@id)}
-      class="relative z-10 hidden"
-      aria-labelledby={"#{@id}-title"}
+      phx-mounted={@show && open_slideover(JS.push_focus(to: ":focus"), @id)}
+      phx-remove={hide_slideover(@id)}
+      phx-hook="SlideoverFocus"
+      class="drawer drawer-end fixed inset-0 z-50 hidden"
       role="dialog"
       aria-modal="true"
+      aria-label={@title == [] && "Panel"}
+      aria-labelledby={@title != [] && "#{@id}-title"}
+      aria-describedby={@subtitle != [] && "#{@id}-description"}
     >
-      <!-- Background backdrop, show/hide based on slide-over state. -->
-      <div id={"#{@id}-bg"} class="fixed inset-0"></div>
-
-      <div class="fixed inset-0 overflow-hidden">
-        <div class="absolute inset-0 overflow-hidden">
-          <div class="fixed inset-y-0 right-0 flex max-w-full pl-10 pointer-events-none sm:pl-16">
-            <!--
-              Slide-over panel, show/hide based on slide-over state.
-
-              Entering: "transform transition ease-in-out duration-500 sm:duration-700"
-                From: "translate-x-full"
-                To: "translate-x-0"
-              Leaving: "transform transition ease-in-out duration-500 sm:duration-700"
-                From: "translate-x-0"
-                To: "translate-x-full"
-            -->
-            <div class={[
-              "w-screen pointer-events-auto",
-              if(@wide, do: "max-w-4xl", else: "max-w-2xl")
-            ]}>
-              <.focus_wrap
-                id={"#{@id}-container"}
-                phx-mounted={@show && show_slideover(@id)}
-                phx-window-keydown={hide_slideover(@on_cancel, @id)}
-                phx-key="escape"
-                phx-click-away={hide_slideover(@on_cancel, @id)}
-                class="flex flex-col h-full overflow-y-scroll bg-white shadow-xl"
-              >
-                <div id={"#{@id}-content"} class="flex-1">
-                  <!-- Header -->
-                  <div class="px-4 py-6 bg-gray-50 sm:px-6">
-                    <div class="flex items-start justify-between space-x-3">
-                      <header :if={@title != []} class="space-y-1">
-                        <h1 class="text-lg font-medium leading-8 text-gray-900" id={"#{@id}-title"}>
-                          {render_slot(@title)}
-                        </h1>
-                        <p :if={@subtitle != []} class="text-sm leading-6 text-gray-500">
-                          {render_slot(@subtitle)}
-                        </p>
-                      </header>
-                      <div class="flex items-center h-7">
-                        <button
-                          phx-click={hide_slideover(@on_cancel, @id)}
-                          type="button"
-                          class="text-gray-400 hover:text-gray-500"
-                        >
-                          <span class="sr-only">Close panel</span>
-                          <!-- Heroicon name: outline/x-mark -->
-                          <Heroicons.x_mark mini class="w-6 h-6" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="p-4 sm:p-6">
-                    {render_slot(@inner_block)}
-                  </div>
-                </div>
-                <!-- Action buttons -->
-                <div
-                  :if={@confirm != [] or @cancel != [] or @extra_actions != []}
-                  class="shrink-0 px-4 py-5 border-t border-gray-200 sm:px-6"
+      <input
+        id={"#{@id}-toggle"}
+        type="checkbox"
+        class="drawer-toggle"
+        tabindex="-1"
+        aria-hidden="true"
+      />
+      <div class="drawer-side h-full">
+        <div
+          id={"#{@id}-bg"}
+          class="drawer-overlay"
+          aria-hidden="true"
+        />
+        <.focus_wrap
+          id={"#{@id}-container"}
+          phx-window-keydown={hide_slideover(@on_cancel, @id)}
+          phx-key="escape"
+          phx-click-away={hide_slideover(@on_cancel, @id)}
+          class={[
+            "relative flex h-full w-[calc(100vw-2rem)] flex-col overflow-y-auto bg-base-100 shadow-xl focus:outline-none",
+            if(@wide, do: "max-w-4xl", else: "max-w-2xl")
+          ]}
+        >
+          <div id={"#{@id}-content"} class="flex-1" tabindex="-1">
+            <div class="flex items-start justify-between gap-3 bg-base-200 px-4 py-6 sm:px-6">
+              <header :if={@title != []}>
+                <h2 id={"#{@id}-title"} class="text-lg font-semibold">{render_slot(@title)}</h2>
+                <p
+                  :if={@subtitle != []}
+                  id={"#{@id}-description"}
+                  class="mt-1 text-sm text-base-content/70"
                 >
-                  <div class="flex justify-end space-x-3">
-                    <div class="mr-auto">
-                      {render_slot(@extra_actions)}
-                    </div>
-                    <.button
-                      :for={cancel <- @cancel}
-                      phx-click={hide_slideover(@on_cancel, @id)}
-                      color={:white}
-                    >
-                      {render_slot(cancel)}
-                    </.button>
-                    <.button
-                      :for={confirm <- @confirm}
-                      id={"#{@id}-confirm"}
-                      {Map.take(confirm, [:form, :type, :"phx-disable-with"])}
-                    >
-                      {render_slot(confirm)}
-                    </.button>
-                  </div>
-                </div>
-              </.focus_wrap>
+                  {render_slot(@subtitle)}
+                </p>
+              </header>
+              <button
+                phx-click={hide_slideover(@on_cancel, @id)}
+                type="button"
+                class="btn btn-ghost btn-sm btn-square ml-auto"
+                aria-label="Close panel"
+              >
+                <Heroicons.x_mark mini class="size-6" />
+              </button>
             </div>
+            <div id={"#{@id}-body"} class="p-4 sm:p-6">{render_slot(@inner_block)}</div>
           </div>
-        </div>
+          <div
+            :if={@confirm != [] or @cancel != [] or @extra_actions != []}
+            class="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t border-base-300 bg-base-100 px-4 py-5 sm:px-6"
+          >
+            <div :if={@extra_actions != []} class="mr-auto">{render_slot(@extra_actions)}</div>
+            <.button
+              :for={cancel <- @cancel}
+              phx-click={hide_slideover(@on_cancel, @id)}
+              variant="outline"
+            >
+              {render_slot(cancel)}
+            </.button>
+            <.button
+              :for={confirm <- @confirm}
+              id={"#{@id}-confirm"}
+              phx-click={@on_confirm}
+              {Map.take(confirm, [:form, :type, :"phx-disable-with"])}
+            >
+              {render_slot(confirm)}
+            </.button>
+          </div>
+        </.focus_wrap>
       </div>
     </div>
     """
@@ -1044,12 +1116,18 @@ defmodule BikeBrigadeWeb.CoreComponents do
         if(selected, do: next_sort_order(assigns.sort_order), else: assigns.default_order)
       )
       |> assign(:icon_class, [
-        "w-5 h-5 hover:text-gray-700",
-        if(selected, do: "text-gray-500", else: "text-gray-300")
+        "w-5 h-5 hover:text-base-content/80",
+        if(selected, do: "text-base-content/60", else: "text-base-content/30")
       ])
 
     ~H"""
-    <button type="button" phx-value-field={@current_field} phx-value-order={@order} {@rest}>
+    <button
+      type="button"
+      aria-label={"Sort by #{Phoenix.Naming.humanize(@current_field)} #{@order}"}
+      phx-value-field={@current_field}
+      phx-value-order={@order}
+      {@rest}
+    >
       <%= if @order == :asc do %>
         <Heroicons.bars_arrow_up mini class={@icon_class} />
       <% else %>
@@ -1067,13 +1145,36 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   ## Examples
 
-      <.table rows={@users}>
+      <.table id="users" rows={@users}>
         <:col :let={user} label="id"><%= user.id %></:col>
         <:col :let={user} label="username"><%= user.username %></:col>
       </.table>
+
+  Stream row IDs come from the stream itself; use `stream_configure/3` to customize them.
+  A `row_id` callback applies only to list rows.
+
+  For selectable streams, pass `row_count` and re-insert each affected record with
+  `stream_insert/3` whenever `checkboxes_selected` changes. The owning LiveView must
+  do this alongside the assign update: a function component cannot re-insert records
+  into its caller's socket, and unchanged stream rows are not sent to the client.
+
+  Below the `sm` breakpoint (640px) each row renders as a card: the first column is
+  the card title, the other columns are label/value pairs using each `:col`'s `label`
+  (`show_at`/`unstack_at` are ignored, so every column shows), and actions sit in a
+  row at the bottom. The header turns into a bar with "Select all" and a chip for each
+  sortable column. It is the same markup restyled with `max-sm:` utilities, so
+  streams, checkboxes and `row_click` work unchanged.
+
+  `row_click` is a pointer convenience. Supply an equivalent named link or button in
+  an `:action` slot for keyboard users. Action cells have no row click binding, so a
+  button there dispatches its event once.
   """
   attr :id, :string, required: true
-  attr :rows, :list, required: true
+  attr :rows, :any, required: true
+  attr :row_id, :any, default: nil
+  attr :row_click, :any, default: nil
+  attr :row_item, :any, default: &Function.identity/1
+  attr :row_count, :integer, default: nil, doc: "total selectable rows when using streams"
 
   attr :row_class, :string,
     default: "",
@@ -1100,56 +1201,115 @@ defmodule BikeBrigadeWeb.CoreComponents do
   slot :footer, doc: "table footer"
 
   def table(assigns) do
-    assigns = assign(assigns, :num_checked, Enum.count(assigns.checkboxes_selected))
+    stream? = match?(%Phoenix.LiveView.LiveStream{}, assigns.rows)
+
+    if stream? && assigns.checkboxes && is_nil(assigns.row_count) do
+      raise ArgumentError, "table row_count is required for selectable stream tables"
+    end
+
+    assigns =
+      assigns
+      |> assign(:num_checked, Enum.count(assigns.checkboxes_selected))
+      |> assign(:stream?, stream?)
+      |> assign(
+        :num_rows,
+        assigns.row_count ||
+          if(stream?, do: length(assigns.rows.inserts), else: length(assigns.rows))
+      )
+      |> assign(
+        :row_id,
+        if(stream?,
+          do: fn {id, _record} -> id end,
+          else: assigns.row_id || fn row -> "#{assigns.id}-#{table_key(row)}" end
+        )
+      )
+      |> assign(:first_sortable, Enum.find_index(assigns.col, & &1[:sortable_field]))
+      |> assign(
+        :phone_header?,
+        !!assigns.checkboxes or Enum.any?(assigns.col, & &1[:sortable_field])
+      )
 
     ~H"""
     <div id={@id} class="flex flex-col mt-8">
-      <div class="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
-        <div class="inline-block min-w-full py-2 align-middle md:px-6 lg:px-8">
-          <div class="relative overflow-hidden shadow-sm ring-1 ring-black/5 md:rounded-lg">
+      <div class="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8 max-sm:mx-0 max-sm:overflow-x-visible">
+        <div class="inline-block min-w-full py-2 align-middle md:px-6 lg:px-8 max-sm:block">
+          <div class="relative overflow-hidden shadow-sm ring-1 ring-base-content/10 md:rounded-lg max-sm:overflow-visible max-sm:shadow-none max-sm:ring-0">
             <div
-              :if={@num_checked > 0}
-              class="absolute top-0 flex items-center h-12 space-x-3 left-12 bg-gray-50 sm:left-16"
+              :if={@num_checked > 0 && @bulk_action != []}
+              class="flex flex-wrap items-center gap-3 bg-base-200 px-4 py-3 max-sm:mb-3 max-sm:rounded-box"
+              role="toolbar"
+              aria-label="Bulk actions"
             >
               <span :for={bulk_action <- @bulk_action}>
                 {render_slot(bulk_action)}
               </span>
             </div>
-            <table class="min-w-full divide-y divide-gray-300">
-              <thead class="bg-gray-50">
-                <tr>
-                  <th :if={@checkboxes} scope="col" class="relative w-12 px-4 sm:w-16 sm:px-8">
+            <table class="table w-full max-sm:block">
+              <thead class={[
+                "bg-base-200",
+                if(@phone_header?, do: "max-sm:block max-sm:bg-transparent", else: "max-sm:hidden")
+              ]}>
+                <tr class="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:border-0 max-sm:pb-3 max-sm:*:border-0">
+                  <th
+                    :if={@checkboxes}
+                    scope="col"
+                    class="relative w-12 px-4 sm:w-16 sm:px-8 max-sm:basis-full max-sm:p-0"
+                  >
                     <input
                       type="hidden"
                       name={Phoenix.HTML.Form.input_name(@checkboxes, "all")}
                       value="false"
                       form={@checkboxes}
                     />
-                    <input
-                      type="checkbox"
-                      id={Phoenix.HTML.Form.input_id(@checkboxes, "all")}
-                      name={Phoenix.HTML.Form.input_name(@checkboxes, "all")}
-                      value="true"
-                      form={@checkboxes}
-                      phx-hook="CheckboxAll"
-                      data-num-checked={@num_checked}
-                      data-num-rows={length(@rows)}
-                      class="absolute w-4 h-4 -mt-2 text-indigo-600 border-gray-300 checked:border-transparent indeterminate:border-transparent rounded-sm left-4 top-1/2 focus:ring-indigo-500 sm:left-6"
-                    />
+                    <label class="contents">
+                      <input
+                        type="checkbox"
+                        id={Phoenix.HTML.Form.input_id(@checkboxes, "all")}
+                        name={Phoenix.HTML.Form.input_name(@checkboxes, "all")}
+                        value="true"
+                        form={@checkboxes}
+                        phx-hook="CheckboxAll"
+                        data-num-checked={@num_checked}
+                        data-num-rows={@num_rows}
+                        aria-label="Select all rows"
+                        class="checkbox checkbox-primary checkbox-sm"
+                      />
+                      <span
+                        class="hidden pl-2 text-sm font-medium text-base-content max-sm:inline"
+                        aria-hidden="true"
+                      >
+                        Select all
+                      </span>
+                    </label>
                   </th>
                   <th
                     :for={{col, i} <- Enum.with_index(@col)}
                     scope="col"
+                    aria-sort={
+                      col[:sortable_field] && col[:sortable_field] == @sort_field &&
+                        if(@sort_order == :asc, do: "ascending", else: "descending")
+                    }
                     class={[
-                      "py-3.5 text-left text-sm font-semibold text-gray-900",
+                      "py-3.5 text-left text-sm font-semibold text-base-content",
                       if(i == 0, do: "pl-4 pr-3 sm:pl-6", else: "px-3"),
                       if(col[:show_at], do: "hidden " <> table_cell_at_size(col[:show_at])),
                       if(col[:unstack_at],
                         do: "hidden " <> table_cell_at_size(col[:unstack_at])
+                      ),
+                      if(col[:sortable_field],
+                        do: "max-sm:flex max-sm:items-center max-sm:gap-2 max-sm:p-0",
+                        else: "max-sm:hidden"
                       )
                     ]}
                   >
-                    <div class="inline-flex space-x-1">
+                    <span
+                      :if={i == @first_sortable}
+                      class="hidden text-xs font-medium text-base-content/60 max-sm:inline"
+                      aria-hidden="true"
+                    >
+                      Sort
+                    </span>
+                    <div class="inline-flex items-center gap-1 max-sm:rounded-field max-sm:border max-sm:border-base-300 max-sm:bg-base-100 max-sm:py-0.5 max-sm:pr-1 max-sm:pl-2 max-sm:text-xs">
                       {col[:label]}
                       <.sort_link
                         :if={col[:sortable_field]}
@@ -1162,54 +1322,86 @@ defmodule BikeBrigadeWeb.CoreComponents do
                       />
                     </div>
                   </th>
-                  <th :if={@action != []} scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-6">
+                  <th
+                    :if={@action != []}
+                    scope="col"
+                    class="relative py-3.5 pl-3 pr-4 sm:pr-6 max-sm:hidden"
+                  >
                     <span class="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
-              <tbody class="bg-white divide-y divide-gray-200">
+              <tbody
+                id={"#{@id}-rows"}
+                phx-update={@stream? && "stream"}
+                class="bg-base-100 max-sm:flex max-sm:flex-col max-sm:gap-3 max-sm:bg-transparent"
+              >
                 <tr
                   :for={row <- @rows}
-                  id={"#{@id}-#{Phoenix.Param.to_param(row)}"}
+                  id={@row_id.(row)}
                   class={[
                     @row_class,
-                    if(@checkboxes && MapSet.member?(@checkboxes_selected, row.id), do: "bg-gray-50")
+                    "max-sm:relative max-sm:flex max-sm:flex-col max-sm:gap-2 max-sm:rounded-box max-sm:border max-sm:border-base-300 max-sm:p-4 max-sm:*:border-b-0",
+                    if(@checkboxes && MapSet.member?(@checkboxes_selected, table_record(row).id),
+                      do: "bg-base-200 max-sm:border-primary",
+                      else: "max-sm:bg-base-100"
+                    ),
+                    @row_click && "hover:bg-base-200"
                   ]}
                 >
-                  <td :if={@checkboxes} class="relative w-12 px-4 sm:w-16 sm:px-8">
+                  <td
+                    :if={@checkboxes}
+                    class="relative w-12 px-4 sm:w-16 sm:px-8 max-sm:absolute max-sm:top-2 max-sm:right-2 max-sm:w-auto max-sm:p-2"
+                  >
                     <div
-                      :if={MapSet.member?(@checkboxes_selected, row.id)}
-                      class="absolute inset-y-0 left-0 w-0.5 bg-indigo-600"
+                      :if={MapSet.member?(@checkboxes_selected, table_record(row).id)}
+                      class="absolute inset-y-0 left-0 w-0.5 bg-primary max-sm:hidden"
                     />
                     <input
                       type="hidden"
-                      name={Phoenix.HTML.Form.input_name(@checkboxes, Phoenix.Param.to_param(row))}
+                      name={Phoenix.HTML.Form.input_name(@checkboxes, table_key(table_record(row)))}
                       value="false"
                       form={@checkboxes}
                     />
                     <input
                       type="checkbox"
-                      id={Phoenix.HTML.Form.input_id(@checkboxes, Phoenix.Param.to_param(row))}
-                      name={Phoenix.HTML.Form.input_name(@checkboxes, Phoenix.Param.to_param(row))}
+                      id={Phoenix.HTML.Form.input_id(@checkboxes, table_key(table_record(row)))}
+                      name={Phoenix.HTML.Form.input_name(@checkboxes, table_key(table_record(row)))}
                       value="true"
-                      checked={MapSet.member?(@checkboxes_selected, row.id)}
+                      checked={MapSet.member?(@checkboxes_selected, table_record(row).id)}
                       form={@checkboxes}
-                      class="absolute w-4 h-4 -mt-2 text-indigo-600 border-gray-300 checked:border-transparent rounded-sm left-4 top-1/2 focus:ring-indigo-500 sm:left-6"
+                      class="checkbox checkbox-primary checkbox-sm"
+                      aria-label={"Select row #{table_key(table_record(row))}"}
                     />
                   </td>
                   <td
                     :for={{col, i} <- Enum.with_index(@col)}
                     class={[
-                      "py-4 text-sm text-gray-500",
+                      "py-4 text-sm text-base-content/60",
                       if(i == 0, do: "pl-4 pr-3 sm:pl-6 font-medium", else: "px-3"),
                       if(col[:show_at], do: "hidden " <> table_cell_at_size(col[:show_at])),
                       if(col[:unstack_at],
                         do: "hidden " <> table_cell_at_size(col[:unstack_at])
-                      )
+                      ),
+                      "max-sm:flex max-sm:gap-3 max-sm:p-0",
+                      if(i == 0,
+                        do: "max-sm:text-base max-sm:font-semibold max-sm:text-base-content",
+                        else: "max-sm:text-base-content/80"
+                      ),
+                      i == 0 && @checkboxes && "max-sm:pr-8"
                     ]}
+                    phx-click={@row_click && @row_click.(row)}
                   >
-                    {render_slot(col, row)}
-                    <dl :if={i == 0} class="">
+                    <span
+                      :if={i > 0 && col[:label]}
+                      class="hidden w-28 shrink-0 font-medium text-base-content/60 max-sm:block"
+                    >
+                      {col[:label]}
+                    </span>
+                    <div class="contents max-sm:block max-sm:min-w-0 max-sm:flex-1 max-sm:wrap-anywhere">
+                      {render_slot(col, @row_item.(row))}
+                    </div>
+                    <dl :if={i == 0} class="max-sm:hidden">
                       <div
                         :for={col <- Enum.drop(@col, 1)}
                         :if={col[:unstack_at]}
@@ -1218,17 +1410,22 @@ defmodule BikeBrigadeWeb.CoreComponents do
                         <dt class="sr-only">
                           {col[:label]}
                         </dt>
-                        <dd class="mt-1 text-gray-700 truncate">{render_slot(col, row)}</dd>
+                        <dd class="mt-1 text-base-content/80 truncate">
+                          {render_slot(col, @row_item.(row))}
+                        </dd>
                       </div>
                     </dl>
                   </td>
 
                   <td
                     :if={@action != []}
-                    class="py-4 pl-2 pr-4 text-sm font-medium text-right sm:pr-6"
+                    class="py-4 pl-2 pr-4 text-sm font-medium text-right sm:pr-6 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-2 max-sm:border-t max-sm:border-base-300 max-sm:p-0 max-sm:pt-3 max-sm:text-left max-sm:[&:not(:has(>span>*))]:hidden"
                   >
-                    <span :for={action <- @action} class="flex ml-1">
-                      {render_slot(action, row)}
+                    <span
+                      :for={action <- @action}
+                      class="flex ml-1 max-sm:ml-0 max-sm:min-h-8 max-sm:items-center"
+                    >
+                      {render_slot(action, @row_item.(row))}
                     </span>
                   </td>
                 </tr>
@@ -1241,6 +1438,12 @@ defmodule BikeBrigadeWeb.CoreComponents do
     </div>
     """
   end
+
+  defp table_key(%{id: id}), do: to_string(id)
+  defp table_key(record), do: Phoenix.Param.to_param(record)
+
+  defp table_record({id, record}) when is_binary(id), do: record
+  defp table_record(record), do: record
 
   # These need to be written as two functions and not generalized to take a size & class name
   # so tailwind sees the full class names
@@ -1279,17 +1482,149 @@ defmodule BikeBrigadeWeb.CoreComponents do
   """
   slot :tooltip, required: true
 
+  slot :inner_block, required: true
+
   def with_tooltip(assigns) do
     ~H"""
-    <div class="relative flex flex-col items-center has-tooltip">
+    <span class="tooltip" tabindex="0">
       {render_slot(@inner_block)}
-      <div class="absolute bottom-0 flex-col items-center mb-6 tooltip">
-        <span class="relative z-10 p-2 text-xs leading-none text-white bg-black rounded-xs shadow-lg">
-          {render_slot(@tooltip)}
-        </span>
-        <div class="w-3 h-3 -mt-2 transform rotate-45 bg-black"></div>
+      <span class="tooltip-content">{render_slot(@tooltip)}</span>
+    </span>
+    """
+  end
+
+  @doc "Renders an inline status badge."
+  attr :variant, :string,
+    default: "neutral",
+    values: ~w(neutral primary secondary accent info success warning error)
+
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def badge(assigns) do
+    ~H"""
+    <span class={["badge", theme_class("badge", @variant), @class]} {@rest}>{render_slot(@inner_block)}</span>
+    """
+  end
+
+  @doc "Renders a card with an optional title and actions."
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :title
+  slot :inner_block, required: true
+  slot :actions
+
+  def card(assigns) do
+    ~H"""
+    <section class={["card border border-base-300 bg-base-100", @class]} {@rest}>
+      <div class="card-body">
+        <h2 :if={@title != []} class="card-title">{render_slot(@title)}</h2>
+        {render_slot(@inner_block)}
+        <div :if={@actions != []} class="card-actions justify-end">{render_slot(@actions)}</div>
       </div>
+    </section>
+    """
+  end
+
+  @doc "Renders a statistic inside a stats container."
+  attr :title, :string, required: true
+  attr :value, :any, required: true
+  attr :description, :string, default: nil
+  attr :class, :any, default: nil
+  attr :rest, :global
+
+  def stat(assigns) do
+    ~H"""
+    <div class={["stat", @class]} {@rest}>
+      <div class="stat-title">{@title}</div>
+      <div class="stat-value">{@value}</div>
+      <div :if={@description} class="stat-desc">{@description}</div>
     </div>
+    """
+  end
+
+  @doc "Renders an empty collection with an optional action."
+  attr :title, :string, required: true
+  attr :class, :any, default: nil
+  slot :inner_block
+  slot :actions
+
+  def empty_state(assigns) do
+    ~H"""
+    <div class={["rounded-box border border-dashed border-base-300 p-8 text-center", @class]}>
+      <h3 class="font-semibold">{@title}</h3>
+      <div :if={@inner_block != []} class="mt-2 text-sm text-base-content/60">
+        {render_slot(@inner_block)}
+      </div>
+      <div :if={@actions != []} class="mt-4 flex justify-center gap-3">{render_slot(@actions)}</div>
+    </div>
+    """
+  end
+
+  @doc "A native keyboard-operable disclosure menu. Put links or buttons in list items."
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :class, :any, default: nil
+  slot :inner_block, required: true
+
+  def dropdown(assigns) do
+    ~H"""
+    <details
+      id={@id}
+      class={["dropdown", @class]}
+      phx-click-away={JS.remove_attribute("open", to: "##{@id}")}
+      phx-window-keydown={JS.remove_attribute("open", to: "##{@id}")}
+      phx-key="escape"
+    >
+      <summary class="btn btn-outline">{@label}</summary>
+      <ul class="dropdown-content menu z-10 mt-2 w-max min-w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+        {render_slot(@inner_block)}
+      </ul>
+    </details>
+    """
+  end
+
+  @doc "Shows text on hover or keyboard focus. Use with_tooltip for rich content."
+  attr :text, :string, required: true
+  attr :class, :any, default: nil
+  slot :inner_block, required: true
+
+  def tooltip(assigns) do
+    ~H"""
+    <span class={["tooltip", @class]} data-tip={@text} tabindex="0" aria-label={@text}>
+      {render_slot(@inner_block)}
+    </span>
+    """
+  end
+
+  # Keep complete class names visible to Tailwind's scanner.
+  defp theme_class("badge", variant) do
+    case variant do
+      "neutral" -> "badge-neutral"
+      "primary" -> "badge-primary"
+      "secondary" -> "badge-secondary"
+      "accent" -> "badge-accent"
+      "info" -> "badge-info"
+      "success" -> "badge-success"
+      "warning" -> "badge-warning"
+      "error" -> "badge-error"
+    end
+  end
+
+  @doc "Renders labeled details."
+  slot :item, required: true do
+    attr :title, :string
+  end
+
+  def list(assigns) do
+    ~H"""
+    <dl class="divide-y divide-base-300">
+      <div :for={item <- @item} class="grid gap-2 py-4 sm:grid-cols-3 sm:gap-4">
+        <dt class="font-medium">{item[:title]}</dt>
+        <dd class="text-base-content/70 sm:col-span-2">{render_slot(item)}</dd>
+      </div>
+    </dl>
     """
   end
 
@@ -1317,8 +1652,13 @@ defmodule BikeBrigadeWeb.CoreComponents do
   end
 
   def show_modal(js \\ %JS{}, id) when is_binary(id) do
+    js |> JS.push_focus() |> open_modal(id)
+  end
+
+  defp open_modal(js, id) do
     js
-    |> JS.show(to: "##{id}")
+    |> JS.show(to: "##{id}", display: "grid")
+    |> JS.add_class("modal-open", to: "##{id}")
     |> JS.show(
       to: "##{id}-bg",
       transition: {"transition-all transform ease-out duration-300", "opacity-0", "opacity-100"}
@@ -1335,15 +1675,23 @@ defmodule BikeBrigadeWeb.CoreComponents do
     )
     |> hide("##{id}-container")
     |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})
+    |> JS.remove_class("modal-open", to: "##{id}")
     |> JS.pop_focus()
   end
 
   def show_slideover(js \\ %JS{}, id) when is_binary(id) do
+    js |> JS.push_focus() |> open_slideover(id)
+  end
+
+  defp open_slideover(js, id) do
     js
-    |> JS.show(to: "##{id}")
+    |> JS.show(to: "##{id}", display: "grid")
+    |> JS.add_class("drawer-open", to: "##{id}")
+    |> JS.set_attribute({"checked", ""}, to: "##{id}-toggle")
     |> JS.show(to: "##{id}-bg")
     |> JS.show(
       to: "##{id}-container",
+      display: "flex",
       time: 500,
       transition: {
         "transform transition ease-in-out duration-500",
@@ -1351,7 +1699,8 @@ defmodule BikeBrigadeWeb.CoreComponents do
         "translate-x-0"
       }
     )
-    |> JS.focus_first(to: "##{id}-content")
+
+    # The first field is focused by the SlideoverFocus hook once the panel is visible
   end
 
   def hide_slideover(js \\ %JS{}, id) do
@@ -1364,6 +1713,8 @@ defmodule BikeBrigadeWeb.CoreComponents do
         {"transform transition ease-in-out duration-500", "translate-x-0", "translate-x-full"}
     )
     |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})
+    |> JS.remove_class("drawer-open", to: "##{id}")
+    |> JS.remove_attribute("checked", to: "##{id}-toggle")
     |> JS.pop_focus()
   end
 

@@ -18,7 +18,7 @@
     <button
       type="button"
       phx-click={JS.push("toggle_restricted", value: %{id: tag.id})}
-      class="p-1 rounded-sm hover:bg-gray-100"
+      class="p-1 rounded-sm hover:bg-base-200"
       title={if tag.restricted, do: "Click to unrestrict", else: "Click to restrict"}
     >
       <%= if tag.restricted do %>
@@ -41,7 +41,7 @@
     <.link
       phx-click={JS.push("delete", value: %{id: tag.id})}
       data-confirm={"Are you sure you want to delete \"#{tag.name}\"?" <> if(tag.rider_count > 0, do: " This tag is used by #{tag.rider_count} rider(s).", else: "")}
-      class="link"
+      class="link link-error"
     >
       Delete
     </.link>

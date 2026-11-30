@@ -13,6 +13,7 @@ import Frame from './frame';
 import TagsComponent from './tags_component';
 import LeafletMap from './leaflet_map';
 import Flash from './flash';
+import SlideoverFocus from './slideover_focus';
 
 
 export default {
@@ -30,5 +31,6 @@ export default {
   Frame,
   TagsComponent,
   LeafletMap,
-  Flash
+  Flash,
+  SlideoverFocus
 }

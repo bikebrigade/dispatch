@@ -45,7 +45,7 @@
     >
       <Heroicons.check_circle
         mini
-        class="shrink-0 w-5 h-5 mx-1 text-green-400 justify-self-end"
+        class="shrink-0 w-5 h-5 text-success"
       /> Publish Selected
     </.button>
   </:bulk_action>
@@ -57,8 +57,7 @@
       phx-click={JS.push("update_selected", value: %{action: :unpublish})}
       class="p-1"
     >
-      <Heroicons.x_circle mini class="shrink-0 w-5 h-5 mx-1 text-red-400 justify-self-end" />
-      Unpublish Selected
+      <Heroicons.x_circle mini class="shrink-0 w-5 h-5 text-error" /> Unpublish Selected
     </.button>
   </:bulk_action>
   <:col :let={opportunity} label="Program" sortable_field={:program_name} default_order={:asc}>
@@ -118,7 +117,7 @@
     <.link
       phx-click={JS.push("delete", value: %{id: opportunity.id})}
       data-confirm="Are you sure?"
-      class="link"
+      class="link link-error"
     >
       Delete
     </.link>

@@ -59,7 +59,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       {:ok, view, _html} = live(ctx.conn, ~p"/campaigns/")
       assert has_element?(view, "#campaign-#{ctx.campaign.id}")
 
-      view |> element("#campaign-#{ctx.campaign.id} a", "Delete") |> render_click()
+      view |> element("#campaign-#{ctx.campaign.id} button", "Delete") |> render_click()
 
       refute has_element?(view, "#campaign-#{ctx.campaign.id}")
     end
@@ -174,55 +174,50 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       assert has_element?(view, ~s|[data-test-rider-window="1-11"]|)
     end
 
-    test "'Rider Messaging' button is not visible without riders.", %{
+    test "the header links to delivery messages and editing", %{conn: conn, campaign: campaign} do
+      {:ok, view, _html} = live(conn, ~p"/campaigns/#{campaign}")
+
+      refute has_element?(view, "a", "Bulk Message")
+      refute has_element?(view, "button", "Print")
+      refute has_element?(view, "button", "Download")
+      assert has_element?(view, ~s|a[href="/campaigns/#{campaign.id}/show/edit"]|, "Edit")
+
+      view |> element("a", "Delivery Messages") |> render_click()
+      assert_patched(view, ~p"/campaigns/#{campaign}/messaging")
+      assert has_element?(view, "#messaging", "Delivery Messages")
+    end
+
+    test "'Message Riders' button is not visible without riders.", %{
       conn: conn,
       campaign: campaign
     } do
       {:ok, view, _html} = live(conn, ~p"/campaigns/#{campaign}")
-      refute view |> element("a", "Rider Messaging") |> has_element?()
+      refute view |> element("a", "Message Riders") |> has_element?()
     end
   end
 
   describe "Show with riders" do
     setup [:create_campaign_with_riders, :login]
 
-    test "'Rider Messaging' button is visible when campaign has riders", %{
-      conn: conn,
-      campaign: campaign
-    } do
+    test "'Message Riders' opens the campaign in the inbox", %{conn: conn, campaign: campaign} do
       {:ok, view, _html} = live(conn, ~p"/campaigns/#{campaign}")
-      assert view |> element("a", "Rider Messaging") |> has_element?()
+
+      assert view
+             |> element(
+               ~s|a[href="/messages/inbox?tab=campaigns&context=#{campaign.id}"]|,
+               "Message Riders"
+             )
+             |> has_element?()
     end
 
-    test "can open a rider conversation and return to the campaign conversation list", ctx do
-      rider = hd(ctx.riders)
-      message = fixture(:sms_message_from_rider, rider, %{body: "A message from the rider"})
-      list_path = ~p"/campaigns/#{ctx.campaign}/messaging/riders/"
+    test "old rider messaging links redirect to the inbox", ctx do
+      %{conn: conn, campaign: campaign, riders: [rider | _]} = ctx
 
-      {:ok, view, _html} = live(ctx.conn, list_path)
+      assert redirected_to(get(conn, "/campaigns/#{campaign.id}/messaging/riders/")) ==
+               "/messages/inbox?tab=campaigns&context=#{campaign.id}"
 
-      refute has_element?(view, "#campaign-conversation-list.hidden")
-      assert has_element?(view, "#campaign-conversation.hidden")
-
-      view
-      |> element("#conversation-list-item\\:#{rider.id} a")
-      |> render_click()
-
-      assert_patched(view, ~p"/campaigns/#{ctx.campaign}/messaging/riders/#{rider}")
-      assert has_element?(view, "#campaign-conversation-list.hidden")
-      refute has_element?(view, "#campaign-conversation.hidden")
-      refute has_element?(view, "#conversation-component\\:#{rider.id}.hidden")
-      assert has_element?(view, "#message\\:#{message.id}", message.body)
-      assert has_element?(view, "#conversation-form")
-      refute has_element?(view, ~s|#campaign-conversation a[href="/messages/#{rider.id}/tasks"]|)
-
-      view
-      |> element(~s|a[aria-label="Back to conversations"][href="#{list_path}"]|)
-      |> render_click()
-
-      assert_patched(view, list_path)
-      refute has_element?(view, "#campaign-conversation-list.hidden")
-      assert has_element?(view, "#campaign-conversation.hidden")
+      assert redirected_to(get(conn, "/campaigns/#{campaign.id}/messaging/riders/#{rider.id}")) ==
+               "/messages/inbox?tab=campaigns&context=#{campaign.id}&rider=#{rider.id}"
     end
 
     test "Can assign a rider to a task", ctx do
@@ -240,7 +235,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
 
       # assign the task
       view
-      |> element("[id='tasks-list:#{task.id}'] a", "Assign to #{rider.name}")
+      |> element("[id='tasks-list:#{task.id}'] button", "Assign to #{rider.name}")
       |> render_click()
 
       # Note we have to render the view for background database tasks to complete
@@ -270,7 +265,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
                "Assigned"
 
       # unassign the task
-      view |> element("[id='tasks-list:#{task.id}'] a", "Unassign") |> render_click()
+      view |> element("[id='tasks-list:#{task.id}'] button", "Unassign") |> render_click()
 
       # Note we have to render the view for background database tasks to complete
       refute view |> element("[id='tasks-list:#{task.id}'] a", task.dropoff_name) |> render =~
@@ -348,10 +343,10 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
 
       assert render(view) =~ "Available as backup while assigned to 1 specific delivery."
       assert render(view) |> Floki.parse_fragment!() |> Floki.text() =~ task.dropoff_name
-      assert has_element?(view, "a", "Stop Backup Availability")
-      refute has_element?(view, "a", "Convert to Rider")
+      assert has_element?(view, "button", "Stop Backup Availability")
+      refute has_element?(view, "button", "Convert to Rider")
 
-      view |> element("a", "Stop Backup Availability") |> render_click()
+      view |> element("button", "Stop Backup Availability") |> render_click()
 
       assert Delivery.get_task(task.id).assigned_rider_id == rider.id
       refute Enum.any?(Delivery.get_backup_riders(ctx.campaign), &(&1.id == rider.id))
@@ -374,8 +369,8 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       {:ok, view, _html} = live(ctx.conn, ~p"/campaigns/#{ctx.campaign}")
 
       view |> element("#backup-riders-list a", rider.name) |> render_click()
-      assert view |> element("a", "Remove Backup") |> has_element?()
-      refute view |> element("a", "Convert to Rider") |> has_element?()
+      assert view |> element("button", "Remove Backup") |> has_element?()
+      refute view |> element("button", "Convert to Rider") |> has_element?()
     end
 
     test "can remove backup rider", ctx do
@@ -398,7 +393,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       view |> element("#backup-riders-list a", rider.name) |> render_click()
 
       # Now remove should be available
-      view |> element("a", "Remove Backup") |> render_click()
+      view |> element("button", "Remove Backup") |> render_click()
 
       # Backup rider should no longer exist
       # refute render(view) =~ "Backup Riders"
@@ -432,7 +427,7 @@ defmodule BikeBrigadeWeb.CampaignLiveTest do
       assert task_html =~ "Assign to #{rider.name}"
 
       view
-      |> element("[id='tasks-list:#{task.id}'] a", "Assign to #{rider.name}")
+      |> element("[id='tasks-list:#{task.id}'] button", "Assign to #{rider.name}")
       |> render_click()
 
       assert Delivery.get_task(task.id).assigned_rider_id == rider.id

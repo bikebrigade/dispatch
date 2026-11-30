@@ -8,12 +8,10 @@
 /*
   daisyUI 5.7.50, vendored in assets/vendor (bump by re-downloading daisyui.js and
   daisyui-theme.js from https://github.com/saadeghi/daisyui/releases).
-  link/dropdown/tooltip are excluded until the app's own versions of those classes
-  are replaced (see docs/daisyui-migration.md).
+  Theme definitions are the source of UI colors (see docs/daisyui-migration.md).
 */
 @plugin "../vendor/daisyui" {
   themes: false;
-  exclude: link, dropdown, tooltip;
 }
 
 @plugin "../vendor/daisyui-theme" {
@@ -107,7 +105,7 @@
   ::before,
   ::backdrop,
   ::file-selector-button {
-    border-color: var(--color-gray-200, currentColor);
+    border-color: var(--color-base-300, currentColor);
   }
 
   button:not(:disabled),
@@ -156,22 +154,6 @@
     pointer-events: none;
   }
 
-  .dropdown:hover .dropdown-menu {
-    display: block;
-  }
-
-  .has-tooltip .tooltip {
-    display: none;
-  }
-
-  .has-tooltip:hover .tooltip {
-    display: flex;
-  }
-
-  .link {
-    @apply text-indigo-600 hover:text-indigo-500;
-  }
-
   /* This is copied from tribute.js */
   .tribute-container {
     position: absolute;
@@ -189,14 +171,14 @@
     margin-top: 2px;
     padding: 0;
     list-style: none;
-    background: #efefef;
+    background: var(--color-base-200);
   }
   .tribute-container li {
     padding: 5px 5px;
     cursor: pointer;
   }
   .tribute-container li.highlight {
-    background: #ddd;
+    background: var(--color-base-300);
   }
   .tribute-container li span {
     font-weight: bold;
@@ -222,5 +204,86 @@
 
   .min-h-screen-safe {
     min-height: var(--app-height);
+  }
+}
+
+/*
+  daisyUI adjustments for this app (see docs/daisyui-migration.md).
+*/
+@layer base {
+  /* daisyUI's .link inherits the text color; our links are primary. Variants like link-error still win. */
+  .link {
+    color: var(--color-primary);
+  }
+
+  .link:hover {
+    color: color-mix(in oklab, var(--color-primary) 80%, var(--color-base-content));
+  }
+}
+
+@layer components {
+  /*
+    An open modal box keeps translate/scale set, which makes it the containing block for
+    fixed children, so a form's flash would render inside the box. `none` keeps the toast
+    anchored to the viewport.
+  */
+  .modal-open > .modal-box {
+    /* !important: daisyUI's open selector is an :is() list with (0,4,0) specificity */
+    translate: none !important;
+    scale: none !important;
+  }
+}
+
+@layer utilities {
+  /*
+    These override daisyUI rules that are emitted in nested layers inside utilities, so
+    they have to live here too; unlayered rules here beat daisyUI's nested ones.
+  */
+  /* Focused fields use the brand color; error fields keep their own. */
+  .input:not(.input-error):is(:focus, :focus-within),
+  .select:not(.select-error):is(:focus, :focus-within),
+  .textarea:not(.textarea-error):focus {
+    --input-color: var(--color-primary);
+  }
+
+  /* Orange on a pale tint is too faint; darken warning text for the light variants. */
+  .alert-warning:is(.alert-soft, .alert-outline, .alert-dash) {
+    color: color-mix(in oklab, var(--color-warning) 45%, var(--color-base-content));
+  }
+
+  /* Green on a pale tint is just under 4.5:1; darken success text for the soft variants. */
+  .btn-success.btn-soft {
+    --btn-rest-fg: color-mix(in oklab, var(--color-success) 75%, var(--color-base-content));
+  }
+
+  .alert-success:is(.alert-soft, .alert-outline, .alert-dash) {
+    color: color-mix(in oklab, var(--color-success) 75%, var(--color-base-content));
+  }
+
+  /* Read-only fields still hold values people need to read (daisyUI fades them to 40%). */
+  .input:is(:disabled, [disabled]),
+  .input:has(> input[disabled]) input,
+  .select:is(:disabled, [disabled]),
+  .textarea:is(:disabled, [disabled]) {
+    color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  }
+
+  /* Links stay unadorned until hovered, as before daisyUI; color marks them as links. */
+  .link {
+    text-decoration-line: none;
+  }
+
+  .link:hover {
+    text-decoration-line: underline;
+  }
+
+  /* iOS Safari zooms the page when a focused field is under 16px. */
+  @media (width < 48rem) {
+    .input,
+    .select,
+    .textarea,
+    .file-input {
+      font-size: 1rem;
+    }
   }
 }

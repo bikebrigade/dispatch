@@ -12,7 +12,7 @@
   <:col :let={item} label="Description">{item.description}</:col>
   <:col :let={item} label="Category">{item.category}</:col>
   <:action :let={item}>
-    <.link patch={~p"/items/#{item}/edit"} class="pl-2 link">
+    <.link patch={~p"/items/#{item}/edit"} class="link">
       Edit <span class="sr-only">, {item.name}</span>
     </.link>
   </:action>
@@ -20,7 +20,7 @@
     <.link
       phx-click={JS.push("delete", value: %{id: item.id})}
       data-confirm="Are you sure?"
-      class="pl-2 link"
+      class="link link-error"
     >
       Delete
     </.link>

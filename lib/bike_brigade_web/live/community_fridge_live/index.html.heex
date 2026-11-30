@@ -4,21 +4,23 @@
     Community fridges are neighbourhood food-sharing locations. Dispatchers can manage fridge details here.
   </:subtitle>
 </.header>
-<div class="flex justify-end items-center gap-2 mb-2">
-  <div class="inline-flex rounded-md shadow-sm">
+<div class="flex flex-wrap justify-end items-center gap-2 mb-2">
+  <div class="join">
     <button
       phx-click={JS.push("set_mode", value: %{mode: :list})}
       type="button"
-      class={"#{if @mode == :list, do: "bg-gray-300", else: "bg-white"} relative inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-l-md hover:bg-gray-200 focus:z-10 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"}
+      aria-pressed={to_string(@mode == :list)}
+      class={["btn join-item", @mode == :list && "btn-active"]}
     >
-      <Heroicons.table_cells mini class="w-5 h-5 mr-1" /> List
+      <Heroicons.table_cells mini class="w-5 h-5" /> List
     </button>
     <button
       phx-click={JS.push("set_mode", value: %{mode: :map})}
       type="button"
-      class={"#{if @mode == :map, do: "bg-gray-300", else: "bg-white"} relative inline-flex items-center px-4 py-2 -ml-px text-sm font-medium text-gray-700 border border-gray-300 rounded-r-md hover:bg-gray-200 focus:z-10 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"}
+      aria-pressed={to_string(@mode == :map)}
+      class={["btn join-item", @mode == :map && "btn-active"]}
     >
-      Map <Heroicons.map mini class="w-5 h-5 ml-1" />
+      Map <Heroicons.map mini class="w-5 h-5" />
     </button>
   </div>
   <.button patch={~p"/community_fridges/new"}>
@@ -63,12 +65,14 @@
   </.table>
 <% end %>
 
-<.modal
+<.slideover
   :if={@live_action in [:new, :edit]}
   id="community-fridge-modal"
   show
   on_cancel={JS.navigate(~p"/community_fridges")}
 >
+  <:title>{@page_title}</:title>
+
   <.live_component
     module={BikeBrigadeWeb.CommunityFridgeLive.FormComponent}
     id={@community_fridge.id || :new}
@@ -77,4 +81,8 @@
     community_fridge={@community_fridge}
     navigate={~p"/community_fridges"}
   />
-</.modal>
+  <:confirm form="community-fridge-form" type="submit" phx-disable-with="Saving...">
+    Save
+  </:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>

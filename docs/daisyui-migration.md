@@ -5,7 +5,9 @@ Moving the UI from a hand-ported Tailwind UI kit to daisyUI on Tailwind v4, so n
 in one theme instead of thousands of utility classes.
 
 Conventions for new code are in `AGENTS.md` (UI Conventions). `scripts/lint_ui` lists
-remaining hard-coded palette colors (baseline before the migration: 766 lines in 61 files).
+remaining hard-coded palette classes and literal colors in app-owned Elixir, HEEx, JavaScript,
+and CSS. Vendored code and the two theme definition blocks are excluded. The original
+palette-only baseline was 766 lines in 61 files; expanded lint counts are not comparable.
 
 ## Decisions
 
@@ -29,29 +31,49 @@ remaining hard-coded palette colors (baseline before the migration: 766 lines in
    to spot hard-coded colors, and list leftover palette classes in the live DOM.
 5. Run the tests; update any that assert on classes.
 
+## Accessibility acceptance
+
+Apply these checks to core components and each migrated page at desktop and phone widths:
+
+- [ ] Navigate controls with Tab/Shift+Tab; ensure visible focus and a logical focus order
+- [ ] Operate menus, tooltips, checkboxes, radios and toggles with the keyboard
+- [ ] Check modal/drawer focus trapping, Escape dismissal, and focus return to the opener
+- [ ] Associate labels, help text and validation errors with inputs; announce flash messages
+- [ ] Give icon-only controls accessible names; check table headers and selection labels
+- [ ] Check text/control contrast in both themes, zoom/reflow, and reduced-motion behavior
+
 ## Phase 0: Foundation
 
 - [x] Vendor daisyUI 5.7.50; `bikebrigade` and `bikebrigade-dark` themes
 - [x] UI conventions in `AGENTS.md`
 - [x] `scripts/lint_ui`
+- [x] Advisory UI color scan and required lint checker tests in CI (strict enforcement in Phase 4)
 - [x] Dev-only component gallery at `/dev/components`
 - [x] Confirm no visual change on existing pages (pixel-diffed 9 pages against main; removed a stray `btn` class on campaign show that daisyUI started styling)
 
 ## Phase 1: Core components (Phoenix 1.8 shape)
 
-- [ ] Button: `variant` attr (keep `color`/`size` as aliases); today `clear` is invisible and `white`
-      has no border (see the gallery)
-- [ ] Input: fieldset/label structure, `hidden` type, `normalize_value`, `class`/`error_class`
-      (replace `extra_class`), keep `help_text`; date/time inputs; default `id`/`errors` (it currently
-      crashes without them outside a form field)
-- [ ] Checkbox, radio group, toggle (real checkbox input)
-- [ ] Table: `row_id`, `row_click`, `row_item`, streams; keep checkboxes/sort/stacking; the bulk-action
-      bar currently covers the first column header
-- [ ] Flash → `flash_group` with reconnect toasts
-- [ ] Modal and slide-over on daisyUI modal/drawer styling (keep LiveView JS)
-- [ ] New: `badge`, `card`, `stat`, `empty_state`, `dropdown`, `tooltip`; drop the app's custom
+Component implementation checked at 1440px and 390px, in both themes. Web regression
+suite: 209 passed, 1 skipped; lint scanner fixture test passed. Map integration and the
+generator acceptance check remain open. The temporary `.legacy-dropdown` class for the
+campaign page's hover menus was removed along with those menus.
+
+- [x] Button: `variant` attr (keep `color`/`size` as aliases); themed ghost and outlined variants fix the
+      previous `clear` and `white` rendering issues
+- [x] Input: fieldset/label structure, `hidden` type, `normalize_value`, `class`/`error_class`
+      (keep `extra_class` as an alias), keep `help_text`; date/time inputs; default `id`/`errors` (safe outside a form field)
+- [x] Checkbox, radio group, toggle (real checkbox input)
+- [x] Table: `row_id`, `row_click`, `row_item`, streams; keep checkboxes/sort/stacking; the bulk-action
+      bar sits above the table headers; selectable streams require `row_count`
+- [x] Flash → `flash_group` with reconnect toasts
+- [x] Modal and slide-over on daisyUI modal/drawer styling (keep LiveView JS)
+- [x] New: `badge`, `card`, `stat`, `empty_state`, `dropdown`, `tooltip`; drop the app's custom
       `.dropdown`/`.tooltip`/`.link` CSS and the daisyUI excludes
-- [ ] Acceptance: `mix phx.gen.live` output renders correctly unedited
+- [x] Shared components: date chips, filter buttons, collapsible controls, header/form/error helpers
+- [ ] Maps: shared map/location controls, Leaflet popups and controls; decide how tile and
+      marker/route colors relate to themes (including semantically distinct map colors)
+- [ ] Acceptance: `mix phx.gen.live` output renders correctly unedited (including the
+      Phoenix 1.8 `Layouts.app` wrapper and icon component)
 
 ## Phase 2: App shell
 
@@ -82,6 +104,8 @@ remaining hard-coded palette colors (baseline before the migration: 766 lines in
 - [ ] Tags
 - [ ] Users
 - [ ] Delivery notes
+- [ ] Community fridges index / new / edit
+- [ ] Standalone items index / new / edit (`/items`, separate from program items)
 
 ### E. Stats
 - [ ] Dashboard (Chart.js colors from the theme)
@@ -99,5 +123,7 @@ remaining hard-coded palette colors (baseline before the migration: 766 lines in
 
 - [ ] Drop `@tailwindcss/forms` and the daisyUI excludes
 - [ ] Delete dead custom CSS in `app.css`
+- [ ] Theme JS-injected classes/colors, navigation progress bar, and Tribute autocomplete menu
+- [ ] Audit any intentional literal-color exceptions; keep them narrowly documented
 - [ ] `scripts/lint_ui --strict` in CI
 - [ ] Decide on shipping dark mode (theme toggle)

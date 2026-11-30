@@ -5,7 +5,7 @@
   </:subtitle>
 </.header>
 
-<div class="flex items-center justify-between mt-4 mb-2 space-x-4">
+<div class="flex flex-wrap items-center justify-between gap-4 mt-4 mb-2">
   <form phx-submit="search" class="flex-1 max-w-md">
     <div class="relative">
       <input
@@ -13,13 +13,14 @@
         name="search"
         value={@search}
         placeholder="Search by name..."
-        class="w-full px-3 py-2 pr-8 border border-gray-300 rounded-md shadow-xs sm:text-sm focus:ring-indigo-500 focus:border-indigo-500"
+        class="input w-full pr-8"
       />
       <button
         :if={@search != ""}
         type="button"
         phx-click="clear_search"
-        class="absolute inset-y-0 right-0 flex items-center pr-2 text-gray-400 hover:text-gray-500"
+        class="absolute inset-y-0 right-0 z-10 flex items-center pr-2 text-base-content/50 hover:text-base-content/70"
+        aria-label="Clear search"
       >
         <Heroicons.x_mark mini class="w-5 h-5" />
       </button>
@@ -35,8 +36,8 @@
         <img class="w-10 h-10 rounded-full" src={gravatar(user.email)} alt="" />
       </div>
       <div class="ml-4 ">
-        <div class="text-sm font-medium leading-5 text-gray-900">{user.name}</div>
-        <div class="text-sm leading-5 text-gray-500">{user.email}</div>
+        <div class="text-sm font-medium leading-5 text-base-content">{user.name}</div>
+        <div class="text-sm leading-5 text-base-content/60">{user.email}</div>
       </div>
     </div>
   </:col>
@@ -65,7 +66,7 @@
     <.link
       phx-click={JS.push("delete", value: %{id: user.id})}
       data-confirm="Are you sure?"
-      class="link"
+      class="link link-error"
     >
       Delete <span class="sr-only">, {user.name}</span>
     </.link>
@@ -73,25 +74,25 @@
 
   <:footer>
     <nav
-      class="flex items-center justify-between px-4 py-3 bg-white border-t border-gray-200 sm:px-6"
+      class="flex items-center justify-between px-4 py-3 bg-base-100 border-t border-base-300 sm:px-6"
       aria-label="Pagination"
     >
       <div class="hidden sm:block">
-        <p class="text-sm text-gray-700">
+        <p class="text-sm text-base-content/70">
           Showing <span class="font-medium">{@page_first}</span>
           to <span class="font-medium">{@page_last}</span>
           of <span class="font-medium">{@total}</span>
           results
         </p>
       </div>
-      <div class="flex justify-between flex-1 sm:justify-end">
+      <div class="flex justify-between flex-1 gap-3 sm:justify-end">
         <%= if @page_first > 1 do %>
           <.button phx-click="prev_page" color={:white}>
             Previous
           </.button>
         <% end %>
         <%= if @page_last < @total do %>
-          <.button phx-click="next_page" color={:white} class="ml-3">
+          <.button phx-click="next_page" color={:white}>
             Next
           </.button>
         <% end %>
@@ -100,12 +101,14 @@
   </:footer>
 </.table>
 
-<.modal
+<.slideover
   :if={@live_action in [:new, :edit]}
   id="user-modal"
   show
   on_cancel={JS.navigate(~p"/users")}
 >
+  <:title>{@page_title}</:title>
+
   <.live_component
     module={BikeBrigadeWeb.UserLive.FormComponent}
     id={@user.id || :new}
@@ -114,4 +117,6 @@
     user={@user}
     navigate={~p"/users"}
   />
-</.modal>
+  <:confirm form="user-form" type="submit" phx-disable-with="Saving...">Save</:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>

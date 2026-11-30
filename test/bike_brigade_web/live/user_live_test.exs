@@ -52,7 +52,7 @@ defmodule BikeBrigadeWeb.UserLiveTest do
       rider = fixture(:rider)
       {:ok, view, html} = live(ctx.conn, ~p"/riders/#{rider.id}/show/edit")
       assert html =~ "Login not Enabled"
-      view |> element("a", "Enable") |> render_click()
+      view |> element("button", "Enable") |> render_click()
       assert_redirected(view, ~p"/riders/#{rider.id}")
 
       {:ok, _view, html} = live(ctx.conn, ~p"/users?dispatchers_only=false")
@@ -90,7 +90,7 @@ defmodule BikeBrigadeWeb.UserLiveTest do
       # first, upgrade a rider to a user.
       rider = fixture(:rider)
       {:ok, view, _html} = live(ctx.conn, ~p"/riders/#{rider.id}/show/edit")
-      view |> element("a", "Enable") |> render_click()
+      view |> element("button", "Enable") |> render_click()
 
       # find them in the users view (show all users, not just dispatchers), and click "edit"
       {:ok, view, _html} = live(ctx.conn, ~p"/users?dispatchers_only=false")

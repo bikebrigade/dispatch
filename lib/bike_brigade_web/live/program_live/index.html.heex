@@ -14,21 +14,11 @@
 
 <.table id="programs" rows={@programs}>
   <:col :let={program} label="Name">
-    <.link navigate={~p"/programs/#{program}"} class="link">
-      {program.name}
-    </.link>
-    <span
-      :if={!program.active}
-      class="inline-flex items-center px-2 py-1 text-xs font-medium text-gray-600 rounded-md bg-gray-50 ring-1 ring-inset ring-gray-500/10"
-    >
-      Inactive
-    </span>
-    <span
-      :if={!program.public}
-      class="inline-flex items-center px-2 py-1 ml-1 text-xs font-medium text-pink-700 rounded-md bg-pink-50 ring-1 ring-inset ring-pink-700/10"
-    >
-      Private
-    </span>
+    <div class="flex flex-wrap items-center gap-2">
+      <.link navigate={~p"/programs/#{program}"} class="link">{program.name}</.link>
+      <.badge :if={!program.active} class="badge-soft badge-sm">Inactive</.badge>
+      <.badge :if={!program.public} variant="error" class="badge-soft badge-sm">Private</.badge>
+    </div>
   </:col>
   <:col :let={program} label="Campaigns" show_at={:large}>
     {program.campaign_count}

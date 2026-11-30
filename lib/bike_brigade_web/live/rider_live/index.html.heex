@@ -1,7 +1,7 @@
-<div class="flex flex-col xl:flex-row xl:items-center xl:space-x-2 justify-between ">
-  <div class="relative flex flex-col w-full xl:w-2/3 mb-2 xl:mb-0">
+<div class="flex flex-col gap-2 justify-between xl:flex-row xl:items-center">
+  <div class="relative flex flex-col w-full xl:w-2/3">
     <form id="rider-search" phx-change="suggest" phx-submit="filter" phx-click-away="clear_search">
-      <div class="relative flex items-baseline w-full px-1 py-0 bg-white border border-gray-300 rounded-md shadow-xs sm:text-sm focus-within:ring-1 focus-within:ring-indigo-500 focus-within:border-indigo-500">
+      <div class="relative flex items-baseline w-full px-1 py-0 bg-base-100 border border-base-content/20 rounded-field sm:text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
         <.filter_list filters={@rider_search.filters} />
         <input
           type="text"
@@ -9,7 +9,7 @@
           name="value"
           value={display_search(@search)}
           autocomplete="off"
-          class="w-full placeholder-gray-400 border-transparent appearance-none focus:border-transparent outline-transparent ring-transparent focus:ring-0"
+          class="w-full bg-transparent placeholder:text-base-content/50 border-transparent appearance-none focus:border-transparent outline-transparent ring-transparent focus:ring-0 max-md:text-base"
           placeholder="Name, tag, capacity, last active, signed up"
           tabindex="1"
         />
@@ -17,7 +17,7 @@
           <button
             type="button"
             phx-click="clear_filters"
-            class="absolute right-1 text-gray-400 rounded-md top-2.5 hover:text-gray-500"
+            class="absolute right-1 text-base-content/50 rounded-md top-2.5 hover:text-base-content/70"
           >
             <span class="sr-only">Clear Search</span>
             <Heroicons.x_mark mini class="w-6 h-6" />
@@ -28,28 +28,26 @@
       <button id="submit" type="submit" class="sr-only" />
     </form>
   </div>
-  <div class="flex justify-between">
-    <div class="inline-flex rounded-md shadow-xs mr-2">
+  <div class="flex flex-wrap justify-between gap-2">
+    <div class="join">
       <button
         phx-click={JS.push("set_mode", value: %{mode: :list})}
         type="button"
-        class={
-          "#{if @mode == :list, do: "bg-gray-300", else: "bg-white"} relative inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-l-md hover:bg-gray-200 focus:z-10 focus:outline-hidden focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-        }
+        aria-pressed={to_string(@mode == :list)}
+        class={["btn join-item", @mode == :list && "btn-active"]}
       >
-        <Heroicons.table_cells mini class="w-5 h-5 mr-1" /> List
+        <Heroicons.table_cells mini class="w-5 h-5" /> List
       </button>
       <button
         phx-click={JS.push("set_mode", value: %{mode: :map})}
         type="button"
-        class={
-          "#{if @mode == :map, do: "bg-gray-300", else: "bg-white"} relative inline-flex items-center px-4 py-2 -ml-px text-sm font-medium text-gray-700 border border-gray-300 rounded-r-md hover:bg-gray-200 focus:z-10 focus:outline-hidden focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500"
-        }
+        aria-pressed={to_string(@mode == :map)}
+        class={["btn join-item", @mode == :map && "btn-active"]}
       >
-        Map <Heroicons.map mini class="w-5 h-5 ml-1" />
+        Map <Heroicons.map mini class="w-5 h-5" />
       </button>
     </div>
-    <.button class="space-x-2" patch={~p"/riders/message"}>
+    <.button patch={~p"/riders/message"}>
       Bulk Message
       <%= if MapSet.size(@selected) > 0 do %>
         ({MapSet.size(@selected)})
@@ -59,7 +57,7 @@
 </div>
 <form id="selected" phx-change="select_rider" />
 <%= if @mode == :map do %>
-  <div class="min-w-full mt-2 bg-white rounded-lg shadow-sm">
+  <div class="min-w-full mt-2 bg-base-100 rounded-box shadow-sm">
     <div class="p-1 h-[80vh]">
       <.map
         id="riders-map"
@@ -68,11 +66,11 @@
       />
     </div>
     <div
-      class="flex items-center justify-between px-4 py-3 border-t border-gray-200 sm:px-6"
+      class="flex items-center justify-between px-4 py-3 border-t border-base-300 sm:px-6"
       aria-label="Pagination"
     >
       <div class="hidden sm:block">
-        <p class="text-sm text-gray-700">
+        <p class="text-sm text-base-content/70">
           Showing
           <span class="font-medium">
             {@search_results.total}
@@ -142,11 +140,11 @@
     </:col>
     <:footer>
       <nav
-        class="flex items-center justify-between px-4 py-3 bg-white border-t border-gray-200 sm:px-6"
+        class="flex items-center justify-between px-4 py-3 bg-base-100 border-t border-base-300 sm:px-6"
         aria-label="Pagination"
       >
         <div class="hidden sm:block">
-          <p class="text-sm text-gray-700">
+          <p class="text-sm text-base-content/70">
             Showing
             <span class="font-medium">
               {@search_results.page_first}

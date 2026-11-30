@@ -298,7 +298,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLiveTest do
       task = fixture(:task, %{campaign: ctx.campaign, rider: ctx.rider})
       {:ok, live, html} = live(ctx.conn, ~p"/campaigns/signup/#{ctx.campaign.id}")
       assert html =~ "Unassign me"
-      element(live, "a#signup-btn-desktop-unassign-task-#{task.id}") |> render_click()
+      element(live, "button#signup-btn-desktop-unassign-task-#{task.id}") |> render_click()
       refute render(live) =~ "Unassign me"
 
       # Make sure we have a log

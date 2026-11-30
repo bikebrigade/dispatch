@@ -214,9 +214,9 @@
             <div class="flex flex-row items-center justify-start gap-2">
               <div
                 :if={task.delivery_status == :completed}
-                class="inline-flex items-center px-3 py-2 text-sm font-medium text-green-700 bg-green-50 rounded-sm"
+                class="btn btn-success btn-soft pointer-events-none"
               >
-                <Heroicons.check_circle mini class="w-5 h-5 mr-1 -ml-0.5" /> Completed
+                <Heroicons.check_circle mini class="w-5 h-5 -ml-0.5" /> Completed
               </div>
               <.button
                 :if={task.delivery_status in [:pending, :picked_up]}
@@ -305,22 +305,26 @@
               Tell us you're done.
             </h2>
             <div class="flex flex-wrap items-start justify-end shrink ml-auto">
-              <.button
-                id="complete-delivery"
-                type="button"
-                phx-click="complete_delivery"
-                phx-disable-with="Completing…"
-                disabled={Enum.all?(@rider.assigned_tasks, &(&1.delivery_status == :completed))}
-                class="ml-auto"
-                color={:green}
-              >
-                <Heroicons.check_circle mini class="w-5 h-5 mr-1 -ml-0.5" />
-                <%= if Enum.all?(@rider.assigned_tasks, &(&1.delivery_status == :completed)) do %>
-                  Completed
-                <% else %>
-                  I'm done!
-                <% end %>
-              </.button>
+              <%= if Enum.all?(@rider.assigned_tasks, &(&1.delivery_status == :completed)) do %>
+                <span
+                  id="complete-delivery"
+                  role="status"
+                  class="btn btn-success btn-soft ml-auto pointer-events-none"
+                >
+                  <Heroicons.check_circle mini class="w-5 h-5 -ml-0.5" /> Completed
+                </span>
+              <% else %>
+                <.button
+                  id="complete-delivery"
+                  type="button"
+                  phx-click="complete_delivery"
+                  phx-disable-with="Completing…"
+                  class="ml-auto"
+                  color={:green}
+                >
+                  <Heroicons.check_circle mini class="w-5 h-5 mr-1 -ml-0.5" /> I'm done!
+                </.button>
+              <% end %>
             </div>
           </div>
         </div>
