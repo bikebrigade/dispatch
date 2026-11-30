@@ -154,12 +154,6 @@
     pointer-events: none;
   }
 
-  /* Compatibility for campaign menus until their page migration. */
-  .legacy-dropdown:hover .dropdown-menu,
-  .legacy-dropdown:focus-within .dropdown-menu {
-    display: block;
-  }
-
   /* This is copied from tribute.js */
   .tribute-container {
     position: absolute;

@@ -15,7 +15,44 @@ defmodule BikeBrigadeWeb.SmsMessageLive.Inbox do
   # The "All" tab loads conversations a page at a time as the list is scrolled.
   @conversations_page_size 50
 
-  on_mount {BikeBrigadeWeb.LiveHooks.FeatureFlags, {:require, :unified_messaging, "/messages"}}
+  # Dispatchers who haven't opted into the inbox (the `unified_messaging` flag) are sent to the
+  # classic /messages page, except from a campaign link (the campaign page's "Message Riders"
+  # button), which opens the inbox for everyone without changing their flag.
+  #
+  # Once in, moving around the inbox is all patches, which don't mount again, so leaving the
+  # campaign doesn't bounce them out. A reconnect does mount again with the current URL, so a
+  # view that has already joined (`_mounts` > 0) is let back in. A fresh visit or reload of a
+  # non-campaign inbox URL still goes to the classic page.
+  on_mount {__MODULE__, :require_unified_messaging}
+
+  def on_mount(:require_unified_messaging, params, session, socket) do
+    if campaign_link?(params) or rejoin?(socket) do
+      {:cont, socket}
+    else
+      BikeBrigadeWeb.LiveHooks.FeatureFlags.on_mount(
+        {:require, :unified_messaging, "/messages"},
+        params,
+        session,
+        socket
+      )
+    end
+  end
+
+  defp campaign_link?(%{"tab" => "campaigns", "context" => context})
+       when is_binary(context) and context != "",
+       do: true
+
+  defp campaign_link?(_params), do: false
+
+  defp rejoin?(socket) do
+    connected?(socket) and
+      match?(
+        %{"_mounts" => mounts} when is_integer(mounts) and mounts > 0,
+        get_connect_params(socket)
+      )
+  end
+
+  defp opted_in?(user), do: Map.get(user.flags, :unified_messaging) == true
 
   @impl true
   def mount(_params, _session, socket) do
@@ -69,19 +106,25 @@ defmodule BikeBrigadeWeb.SmsMessageLive.Inbox do
 
   def handle_event("use_classic_messaging", _params, socket) do
     %{current_user: user, rider: rider} = socket.assigns
+    classic_path = if(rider, do: ~p"/messages/#{rider}", else: ~p"/messages")
 
-    case Accounts.update_user_flags(user, %{unified_messaging: false}) do
-      {:ok, _user} ->
-        {:noreply,
-         socket
-         |> put_flash(
-           :info,
-           "Switched to the classic messages page. You can switch back to the new inbox any time."
-         )
-         |> push_navigate(to: if(rider, do: ~p"/messages/#{rider}", else: ~p"/messages"))}
+    if opted_in?(user) do
+      case Accounts.update_user_flags(user, %{unified_messaging: false}) do
+        {:ok, _user} ->
+          {:noreply,
+           socket
+           |> put_flash(
+             :info,
+             "Switched to the classic messages page. You can switch back to the new inbox any time."
+           )
+           |> push_navigate(to: classic_path)}
 
-      {:error, _changeset} ->
-        {:noreply, put_flash(socket, :error, "Couldn't switch to the classic view")}
+        {:error, _changeset} ->
+          {:noreply, put_flash(socket, :error, "Couldn't switch to the classic view")}
+      end
+    else
+      # Here from a campaign link without opting in: there's nothing to switch, just go back.
+      {:noreply, push_navigate(socket, to: classic_path)}
     end
   end
 

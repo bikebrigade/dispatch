@@ -55,8 +55,8 @@ Apply these checks to core components and each migrated page at desktop and phon
 
 Component implementation checked at 1440px and 390px, in both themes. Web regression
 suite: 209 passed, 1 skipped; lint scanner fixture test passed. Map integration and the
-generator acceptance check remain open. Legacy campaign hover menus use a temporary
-`.legacy-dropdown` class until their page migration.
+generator acceptance check remain open. The temporary `.legacy-dropdown` class for the
+campaign page's hover menus was removed along with those menus.
 
 - [x] Button: `variant` attr (keep `color`/`size` as aliases); themed ghost and outlined variants fix the
       previous `clear` and `white` rendering issues

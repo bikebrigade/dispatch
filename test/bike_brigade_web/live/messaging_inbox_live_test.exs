@@ -84,6 +84,44 @@ defmodule BikeBrigadeWeb.MessagingInboxLiveTest do
       assert Accounts.get_user(user.id).flags.unified_messaging
     end
 
+    test "campaign links open the inbox for dispatchers who are not opted in", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, _} = Accounts.update_user_as_admin(user, %{flags: %{unified_messaging: false}})
+      campaign = fixture(:campaign)
+      rider = fixture(:rider)
+      BikeBrigade.Delivery.create_campaign_rider(%{campaign_id: campaign.id, rider_id: rider.id})
+
+      # A plain visit still lands on the classic page
+      assert {:error, {:live_redirect, %{to: "/messages"}}} = live(conn, ~p"/messages/inbox")
+
+      assert {:error, {:live_redirect, %{to: "/messages"}}} =
+               live(conn, ~p"/messages/inbox?tab=campaigns")
+
+      {:ok, view, _} =
+        live(conn, ~p"/messages/inbox?tab=campaigns&context=#{campaign.id}&rider=#{rider.id}")
+
+      assert has_element?(view, "#merged-inbox [data-rider-id='#{rider.id}']")
+      assert has_element?(view, "#conversation-component\\:#{rider.id}")
+
+      # Moving around the inbox afterwards patches, so it doesn't bounce them out
+      view |> element("#inbox-tab-all") |> render_click()
+      assert_patch(view, ~p"/messages/inbox?tab=all")
+      assert has_element?(view, "#messaging-inbox")
+
+      # Their flag is untouched, and "Classic view" just goes back without switching anything
+      {:ok, _view, html} =
+        view
+        |> element("#use-classic-messaging")
+        |> render_click()
+        |> follow_redirect(conn, ~p"/messages")
+
+      refute html =~ "Switched to the classic messages page"
+      refute html =~ "messaging-inbox"
+      refute Accounts.get_user(user.id).flags.unified_messaging
+    end
+
     test "malformed params are ignored", %{conn: conn} do
       {:ok, view, _} = live(conn, "/messages/inbox?search[]=x&rider[]=1&tab[]=groups")
       assert has_element?(view, "#inbox-riders")
