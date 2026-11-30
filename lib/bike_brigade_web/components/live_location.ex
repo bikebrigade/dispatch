@@ -135,9 +135,9 @@ defmodule BikeBrigadeWeb.Components.LiveLocation do
     <div id={@id}>
       {hidden_input(@form, :coords, value: dump_coords(@location))}
 
-      <div class="text-sm font-medium leading-5 text-gray-700">
+      <label for={"#{@id}-location-input-open"} class="fieldset-legend pb-1 text-xs text-base-content">
         {@label}
-      </div>
+      </label>
       <div class={"#{if @open, do: "border-2 border-dashed"} px-2 py-0.5 -mx-2 my-0.5"}>
         <div class="flex mt-1">
           <div class="relative w-full">
@@ -174,7 +174,7 @@ defmodule BikeBrigadeWeb.Components.LiveLocation do
         <div class={"#{if !@open, do: "hidden"} my-1 edit-mode"}>
           <div class="flex flex-col md:flex-row items-baseline space-x-1">
             <div class="w-full md:w-1/2">
-              <label class="block text-xs font-medium leading-5 text-gray-700">
+              <label class="block text-xs font-medium leading-5 text-base-content/70">
                 Address
               </label>
               <div class="mt-1 rounded-md shadow-xs">
@@ -189,7 +189,7 @@ defmodule BikeBrigadeWeb.Components.LiveLocation do
             </div>
             <div class="flex w-full md:w-1/2 items-baseline">
               <div class="w-1/2 mr-1">
-                <label class="block text-xs font-medium leading-5 text-gray-700">
+                <label class="block text-xs font-medium leading-5 text-base-content/70">
                   Unit
                 </label>
                 <div class="mt-1 rounded-md shadow-xs">
@@ -202,7 +202,7 @@ defmodule BikeBrigadeWeb.Components.LiveLocation do
                 </div>
               </div>
               <div class="mt-2 w-1/2">
-                <label class="block text-xs font-medium leading-5 text-gray-700">
+                <label class="block text-xs font-medium leading-5 text-base-content/70">
                   Buzzer
                 </label>
                 <div class="mt-1 rounded-md shadow-xs">
@@ -218,7 +218,7 @@ defmodule BikeBrigadeWeb.Components.LiveLocation do
           </div>
           <div class="flex mt-2 space-x-1">
             <div class="w-1/4">
-              <label class="block text-xs font-medium leading-5 text-gray-700">
+              <label class="block text-xs font-medium leading-5 text-base-content/70">
                 Postal Code
               </label>
               <div class="mt-1 rounded-md shadow-xs">
@@ -233,7 +233,7 @@ defmodule BikeBrigadeWeb.Components.LiveLocation do
               {error_tag(@form, :postal, show_field: false)}
             </div>
             <div class="w-1/4">
-              <label class="block text-xs font-medium leading-5 text-gray-700">
+              <label class="block text-xs font-medium leading-5 text-base-content/70">
                 City
               </label>
               <div class="mt-1 rounded-md shadow-xs">
@@ -248,7 +248,7 @@ defmodule BikeBrigadeWeb.Components.LiveLocation do
               {# error_tag(@location, :city)}
             </div>
             <div class="w-1/4">
-              <label class="block text-xs font-medium leading-5 text-gray-700">
+              <label class="block text-xs font-medium leading-5 text-base-content/70">
                 Province
               </label>
               <div class="mt-1 rounded-md shadow-xs">
@@ -263,7 +263,7 @@ defmodule BikeBrigadeWeb.Components.LiveLocation do
               {# error_tag(@location, :province)}
             </div>
             <div class="w-1/4">
-              <label class="block text-xs font-medium leading-5 text-gray-700">
+              <label class="block text-xs font-medium leading-5 text-base-content/70">
                 Country
               </label>
               <div class="mt-1 rounded-md shadow-xs">

@@ -42,13 +42,15 @@
           </:subtitle>
         </.header>
         <.inputs_for :let={g} field={f[:task_items]}>
-          <div class="flex items-center mt-1 space-x-2">
-            <div class="w-16"><.input type="number" field={g[:count]} /></div>
-            <.input
-              type="select"
-              field={g[:item_id]}
-              options={item_options(@campaign.program.items)}
-            />
+          <div class="flex items-center gap-2 mt-1">
+            <div class="w-20 shrink-0"><.input type="number" field={g[:count]} /></div>
+            <div class="flex-1 min-w-0">
+              <.input
+                type="select"
+                field={g[:item_id]}
+                options={item_options(@campaign.program.items)}
+              />
+            </div>
             <div :if={g.index > 0} class="flex items-center justify-center">
               <.button
                 phx-click={JS.push("remove_item", value: %{index: g.index}, target: @myself)}

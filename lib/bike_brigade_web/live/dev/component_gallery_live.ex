@@ -233,6 +233,47 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
         </div>
       </.section>
 
+      <.section title="In context: list rows, links, dates and status">
+        <div class="flex flex-col gap-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-box border border-base-300 p-4">
+            <div class="flex flex-wrap items-center gap-3">
+              <.date date={~D[2026-11-05]} navigate={~p"/dev/components"} />
+              <.link navigate={~p"/dev/components"} class="link font-medium">Hauck-Gusikowski</.link>
+              <.badge variant="error">Private</.badge>
+            </div>
+            <div class="flex flex-wrap items-center gap-1 md:gap-2">
+              <.button size={:xsmall} color={:white} navigate={~p"/dev/components"}>Edit</.button>
+              <.button size={:xsmall} color={:white} navigate={~p"/dev/components"}>
+                Duplicate
+              </.button>
+              <.button size={:xsmall} color={:lightred} type="button">Delete</.button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 text-sm">
+            <.link navigate={~p"/dev/components"} class="link">Text link</.link>
+            <.link navigate={~p"/dev/components"} class="link">Edit</.link>
+            <.link navigate={~p"/dev/components"} class="link link-error">Delete</.link>
+            <span class="text-base-content/60">Dates:</span>
+            <.date date={~D[2026-10-21]} />
+            <.date date={~D[2025-03-14]} navigate={~p"/dev/components"} />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <.button color={:green} type="button">
+              <Heroicons.check_circle mini class="w-5 h-5 mr-1 -ml-0.5" /> I'm done!
+            </.button>
+            <span role="status" class="btn btn-success btn-soft pointer-events-none">
+              <Heroicons.check_circle mini class="w-5 h-5 -ml-0.5" /> Completed
+            </span>
+            <.button color={:disabled} navigate={~p"/dev/components"}>
+              Completed (past campaign, still a link)
+            </.button>
+            <.button color={:disabled}>Disabled</.button>
+          </div>
+        </div>
+      </.section>
+
       <.section title="Badges, cards, stats, empty states, dropdowns">
         <div class="flex flex-wrap gap-2 mb-4">
           <.badge

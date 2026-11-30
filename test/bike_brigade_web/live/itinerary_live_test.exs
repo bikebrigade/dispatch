@@ -181,13 +181,13 @@ defmodule BikeBrigadeWeb.ItineraryLiveTest do
 
       view |> element("#complete-delivery") |> render_click()
 
-      assert has_element?(view, "button#complete-delivery[disabled]", "Completed")
+      assert has_element?(view, "#complete-delivery[role=status]", "Completed")
       refute has_element?(view, "button", "Mark Complete")
       assert Delivery.get_task(first_task.id).delivery_status == :completed
       assert Delivery.get_task(second_task.id).delivery_status == :completed
 
       {:ok, refreshed_view, _html} = live(conn, ~p"/app/delivery/#{campaign_rider.token}")
-      assert has_element?(refreshed_view, "button#complete-delivery[disabled]", "Completed")
+      assert has_element?(refreshed_view, "#complete-delivery[role=status]", "Completed")
     end
 
     test "I'm done leaves an assignment that has not appeared on the page pending", %{
@@ -253,7 +253,7 @@ defmodule BikeBrigadeWeb.ItineraryLiveTest do
 
       view |> element("button", "Mark Complete") |> render_click()
 
-      assert has_element?(view, "button#complete-delivery[disabled]", "Completed")
+      assert has_element?(view, "#complete-delivery[role=status]", "Completed")
     end
 
     test "displays Completed label for completed tasks", %{

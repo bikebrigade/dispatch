@@ -67,6 +67,9 @@ defmodule BikeBrigadeWeb.CoreComponentsTest do
         <:action :let={row}>
           <.button phx-click={JS.push("select", value: %{id: row.id})}>Select {row.name}</.button>
         </:action>
+        <:bulk_action>
+          <.button type="button">Message selected</.button>
+        </:bulk_action>
       </.table>
       <.flash_group flash={@flash} />
       """
@@ -182,12 +185,49 @@ defmodule BikeBrigadeWeb.CoreComponentsTest do
       """)
       |> Floki.parse_fragment!()
 
-    assert Floki.find(html, "button.btn-outline[type=submit]") != []
+    assert Floki.find(html, "button.btn-soft[type=submit]") != []
     assert Floki.find(html, "button.btn-ghost[type=button]") != []
     assert Floki.find(html, "a.btn-primary[href='/riders']") != []
     assert Floki.find(html, "button[disabled]") != []
     assert length(Floki.find(html, "a")) == 1
     assert length(Floki.find(html, "button[type=submit]:not([disabled])")) == 4
+  end
+
+  test "disabled-color link buttons stay links, and :lightred is an error outline" do
+    assigns = %{}
+
+    html =
+      rendered_to_string(~H"""
+      <.button color={:disabled} navigate="/campaigns/signup/1">Completed</.button>
+      <.button color={:disabled}>Not a link</.button>
+      <.button color={:lightred}>Delete</.button>
+      """)
+      |> Floki.parse_fragment!()
+
+    assert Floki.find(html, "a.btn-soft[href='/campaigns/signup/1']") != []
+    assert Floki.find(html, "a.btn-disabled") == []
+    assert Floki.find(html, "button.btn-disabled[disabled]") != []
+    assert Floki.find(html, "button.btn-error.btn-outline") != []
+  end
+
+  test "tables only show the bulk toolbar when they have bulk actions" do
+    assigns = %{}
+
+    html =
+      rendered_to_string(~H"""
+      <form id="sel"></form>
+      <.table
+        id="t"
+        rows={[%{id: 1, name: "Ada"}]}
+        checkboxes="sel"
+        checkboxes_selected={MapSet.new([1])}
+      >
+        <:col :let={row} label="Name">{row.name}</:col>
+      </.table>
+      """)
+      |> Floki.parse_fragment!()
+
+    assert Floki.find(html, "[role=toolbar]") == []
   end
 
   test "time controls preserve minute precision and radio values preserve booleans" do
