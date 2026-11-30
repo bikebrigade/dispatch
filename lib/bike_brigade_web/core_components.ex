@@ -681,12 +681,13 @@ defmodule BikeBrigadeWeb.CoreComponents do
   @doc """
   Generates a generic error message.
   """
+  attr :rest, :global
   slot :inner_block, required: true
 
   def error(assigns) do
     ~H"""
-    <p class="flex gap-3 mt-3 text-sm leading-6 text-rose-600">
-      <Heroicons.exclamation_circle mini class="mt-0.5 h-5 w-5 flex-none fill-rose-500" />
+    <p class="flex gap-3 mt-3 text-sm leading-6 text-error" {@rest}>
+      <Heroicons.exclamation_circle mini class="mt-0.5 h-5 w-5 flex-none fill-error" />
       {render_slot(@inner_block)}
     </p>
     """
