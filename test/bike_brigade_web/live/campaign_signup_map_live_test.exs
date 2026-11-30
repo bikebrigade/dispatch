@@ -166,6 +166,28 @@ defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
       assert has_element?(live, "#campaign-#{campaign.id} a", "Join as backup")
     end
 
+    test "'Backup ✓' once the rider is a backup rider, including while the page is open", ctx do
+      campaign = fixture(:campaign, %{program_id: ctx.program.id})
+      fixture(:task, %{campaign: campaign, rider: fixture(:rider)})
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      assert has_element?(live, "#campaign-#{campaign.id} a", "Join as backup")
+
+      {:ok, _} =
+        Delivery.create_backup_campaign_rider(%{
+          "campaign_id" => campaign.id,
+          "rider_id" => ctx.rider.id
+        })
+
+      assert has_element?(live, "#campaign-#{campaign.id}", "✓ Backup")
+      assert has_element?(live, "#campaign-#{campaign.id} a", "Backup ✓")
+      refute has_element?(live, "#campaign-#{campaign.id} a", "Join as backup")
+
+      # and on a fresh load
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      assert has_element?(live, "#campaign-#{campaign.id} a", "Backup ✓")
+    end
+
     test "'signup' when rider hasn't signed up and there are open tasks", ctx do
       campaign = fixture(:campaign, %{program_id: ctx.program.id})
       rider_1 = fixture(:rider, %{name: "Hannah Bannana"})

@@ -580,6 +580,21 @@ defmodule BikeBrigade.Delivery do
     {riders, tasks}
   end
 
+  @doc """
+  The ids, out of `campaign_ids`, of campaigns the rider has signed up for as a backup rider.
+  """
+  def backup_campaign_ids(nil, _campaign_ids), do: MapSet.new()
+  def backup_campaign_ids(_rider_id, []), do: MapSet.new()
+
+  def backup_campaign_ids(rider_id, campaign_ids) do
+    from(cr in CampaignRider,
+      where: cr.rider_id == ^rider_id and cr.backup_rider and cr.campaign_id in ^campaign_ids,
+      select: cr.campaign_id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
   def get_backup_riders(%Campaign{} = campaign) do
     assigned_tasks =
       Repo.all(

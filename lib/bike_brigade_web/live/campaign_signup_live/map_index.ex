@@ -158,7 +158,14 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
         |> Enum.to_list()
       end
 
-    sections = Week.sections(dates, items_by_date, counts, socket.assigns.current_user.rider_id)
+    rider_id = socket.assigns.current_user.rider_id
+
+    campaign_ids =
+      for {_date, items} <- items_by_date, %Campaign{id: id} <- items, do: id
+
+    backup_ids = Delivery.backup_campaign_ids(rider_id, campaign_ids)
+
+    sections = Week.sections(dates, items_by_date, counts, rider_id, backup_ids)
     assign(socket, :sections, sections)
   end
 
@@ -406,6 +413,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
 
   defp chip_class(:open), do: "badge-error badge-soft"
   defp chip_class(:signed_up), do: "badge-success badge-soft"
+  defp chip_class(:backup), do: "badge-success badge-soft"
   defp chip_class(:external), do: "badge-primary badge-soft"
   defp chip_class(_), do: "badge-ghost text-base-content/70"
 
@@ -450,5 +458,6 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
   defp action_class(:open), do: "btn-primary"
   defp action_class(:full), do: "btn-primary btn-outline"
   defp action_class(:signed_up), do: "btn-success btn-soft"
+  defp action_class(:backup), do: "btn-success btn-soft"
   defp action_class(_), do: "btn-primary"
 end

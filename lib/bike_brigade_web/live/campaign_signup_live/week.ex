@@ -23,8 +23,10 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
   @doc """
   Builds the day sections for `dates`, in order. `items_by_date` is the page's
   `{date, [campaign_or_opportunity]}` list; dates with nothing on them get an empty section.
+  `backup_campaign_ids` are the campaigns the rider is a backup rider on.
   """
-  def sections(dates, items_by_date, task_counts, rider_id) do
+  def sections(dates, items_by_date, task_counts, rider_id, backup_campaign_ids \\ MapSet.new()) do
+    rider = %{id: rider_id, backup_campaign_ids: backup_campaign_ids}
     today = LocalizedDateTime.today()
     by_date = Map.new(items_by_date)
 
@@ -32,7 +34,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
       items =
         by_date
         |> Map.get(date, [])
-        |> Enum.map(&item(&1, task_counts, rider_id))
+        |> Enum.map(&item(&1, task_counts, rider))
         |> Enum.sort_by(& &1.start_minutes)
 
       %{
@@ -52,7 +54,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
     Enum.find(sections, hd(sections), & &1.today?)
   end
 
-  defp item(c_or_o, task_counts, rider_id) do
+  defp item(c_or_o, task_counts, rider) do
     location = c_or_o.location
     start = LocalizedDateTime.localize(c_or_o.delivery_start)
 
@@ -67,7 +69,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
       lat: BikeBrigadeWeb.LiveHelpers.lat(location),
       lng: BikeBrigadeWeb.LiveHelpers.lng(location)
     }
-    |> Map.merge(state(c_or_o, task_counts, rider_id))
+    |> Map.merge(state(c_or_o, task_counts, rider))
   end
 
   def dom_id(%Opportunity{id: id}), do: "opportunity-#{id}"
@@ -84,7 +86,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
 
   # The same states as the old sign-up button. `chip` is what an unselected card shows;
   # selecting the card swaps it for the button.
-  defp state(%Opportunity{} = opportunity, _task_counts, _rider_id) do
+  defp state(%Opportunity{} = opportunity, _task_counts, _rider) do
     if campaign_in_past(opportunity) do
       done()
     else
@@ -99,9 +101,10 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
     end
   end
 
-  defp state(%Campaign{} = campaign, task_counts, rider_id) do
+  defp state(%Campaign{} = campaign, task_counts, %{id: rider_id} = rider) do
     counts = task_counts[campaign.id]
     href = "/campaigns/signup/#{campaign.id}/"
+    open = if counts, do: counts.total_tasks - counts.filled_tasks, else: 0
 
     cond do
       campaign_in_past(campaign) ->
@@ -116,7 +119,18 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
           button: "Signed up · #{count}",
           aria: "Signed up for #{count} #{Inflex.inflect("delivery", count)}",
           href: href,
-          open_count: counts.total_tasks - counts.filled_tasks
+          open_count: open
+        }
+
+      # A backup rider holds no delivery, so this comes from campaigns_riders, not the task counts.
+      MapSet.member?(rider.backup_campaign_ids, campaign.id) ->
+        %{
+          state: :backup,
+          chip: "✓ Backup",
+          button: "Backup ✓",
+          aria: "You're a backup rider",
+          href: href,
+          open_count: open
         }
 
       is_nil(counts) ->
@@ -126,7 +140,6 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
         %{state: :full, chip: "Full", button: "Join as backup", href: href, open_count: 0}
 
       true ->
-        open = counts.total_tasks - counts.filled_tasks
         %{state: :open, chip: "#{open} open", button: "Sign up", href: href, open_count: open}
     end
     |> Map.put_new(:external?, false)
