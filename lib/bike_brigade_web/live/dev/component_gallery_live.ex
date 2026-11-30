@@ -239,7 +239,7 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
             <div class="flex flex-wrap items-center gap-3">
               <.date date={~D[2026-11-05]} navigate={~p"/dev/components"} />
               <.link navigate={~p"/dev/components"} class="link font-medium">Hauck-Gusikowski</.link>
-              <.badge variant="error">Private</.badge>
+              <.badge variant="error" class="badge-soft badge-sm">Private</.badge>
             </div>
             <div class="flex flex-wrap items-center gap-1 md:gap-2">
               <.button size={:xsmall} color={:white} navigate={~p"/dev/components"}>Edit</.button>

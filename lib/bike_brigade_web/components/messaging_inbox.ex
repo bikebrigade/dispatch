@@ -327,7 +327,7 @@ defmodule BikeBrigadeWeb.Components.MessagingInbox do
     <div class="mt-3">
       <label
         for={@upload.ref}
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-gray-300 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 shadow-xs hover:bg-gray-50 focus-within:outline-hidden focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2"
+        class="btn btn-soft btn-sm gap-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
       >
         <.live_file_input upload={@upload} class="sr-only" />
         <Icons.tailwindui_upload_photo class="h-5 w-5" aria-hidden="true" /> Add photos
@@ -335,14 +335,14 @@ defmodule BikeBrigadeWeb.Components.MessagingInbox do
       <div :if={@upload.entries != []} class="mt-3 grid grid-cols-3 gap-3">
         <figure :for={entry <- @upload.entries}>
           <.live_img_preview entry={entry} class="h-20 w-full rounded-sm object-cover" />
-          <figcaption class="mt-1 flex items-center gap-1 text-xs text-gray-500">
+          <figcaption class="mt-1 flex items-center gap-1 text-xs text-base-content/60">
             <span class="min-w-0 flex-1 truncate">{entry.client_name}</span>
             <button
               type="button"
               phx-click="cancel_upload"
               phx-value-ref={entry.ref}
               aria-label={"Remove #{entry.client_name}"}
-              class="text-gray-400 hover:text-gray-600"
+              class="text-base-content/50 hover:text-base-content/80"
             >
               <Heroicons.x_mark mini class="h-4 w-4" />
             </button>

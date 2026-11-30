@@ -84,20 +84,17 @@
           <li id={"campaign-#{c.id}"}>
             <div class="px-4 py-4">
               <div class="items-center justify-between md:flex">
-                <div class="flex items-center mb-2 space-x-1">
+                <div class="flex flex-wrap items-center gap-2 mb-2">
                   <.link
                     navigate={~p"/campaigns/#{c}"}
                     class="text-sm font-medium link"
                     data-test-group="campaign-name"
                   >
                     {name(c)}
-                    <span
-                      :if={!public?(c)}
-                      class="inline-flex items-center px-2 py-1 ml-1 text-xs font-medium text-pink-700 rounded-md bg-pink-50 ring-1 ring-inset ring-pink-700/10"
-                    >
-                      Private
-                    </span>
                   </.link>
+                  <.badge :if={!public?(c)} variant="error" class="badge-soft badge-sm">
+                    Private
+                  </.badge>
                 </div>
                 <div class="flex flex-wrap items-center gap-1 shrink-0 md:gap-2">
                   <.button size={:xsmall} color={:white} patch={~p"/campaigns/#{c}/edit"}>

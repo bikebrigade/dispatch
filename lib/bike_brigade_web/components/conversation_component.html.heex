@@ -200,7 +200,7 @@
               <.button type="submit" data-confirm={@confirm_send} phx-disable-with="Sending...">
                 Send
               </.button>
-              <div class="flex items-center justify-between space-x-2">
+              <div class="flex items-center justify-between gap-2">
                 <.button
                   id="emoji-button"
                   phx-hook="EmojiButton"
@@ -214,13 +214,13 @@
                 </.button>
                 <label
                   for={@uploads.media.ref}
-                  class="inline-flex items-center px-1.5 py-1.5 text-xs font-medium text-gray-700
-                  bg-white border border-transparent border-gray-300 rounded shadow-xs cursor-pointer
-                  hover:bg-gray-50 focus-within:ring-indigo-500 focus-within:outline-hidden focus-within:ring-2 focus-within:ring-offset-2 "
+                  class="btn btn-ghost btn-square focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
+                  title="Attach photos"
                 >
                   <.live_file_input upload={@uploads.media} class="sr-only" />
 
                   <Icons.tailwindui_upload_photo class="w-6 h-6" aria-hidden="true" />
+                  <span class="sr-only">Attach photos</span>
                 </label>
               </div>
             </div>
