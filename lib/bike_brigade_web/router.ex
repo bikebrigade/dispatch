@@ -103,6 +103,8 @@ defmodule BikeBrigadeWeb.Router do
       live "/itinerary", ItineraryLive.Index, :index
       live "/home", RiderHomeLive.Index, :index
       live "/campaigns/signup", CampaignSignupLive.Index, :index
+      # Behind the signup_map user flag; must come before /campaigns/signup/:id
+      live "/campaigns/signup/map", CampaignSignupLive.MapIndex, :index
       live "/campaigns/signup/:id", CampaignSignupLive.Show, :new
       live "/campaigns/signup/:id/task/:task_id", CampaignSignupLive.Show, :rider_signup
       live "/leaderboard", StatsLive.Leaderboard, :show

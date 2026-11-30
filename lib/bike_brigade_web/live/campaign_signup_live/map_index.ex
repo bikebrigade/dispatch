@@ -1,0 +1,454 @@
+defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
+  @moduledoc """
+  The delivery sign-up page with a map: the week as one scrolling list of days, each a
+  time-scaled timeline, with a day strip and a map of pickup spots kept in view. Behind
+  the `signup_map` user flag; `CampaignSignupLive.Index` is the classic page.
+  """
+  use BikeBrigadeWeb, :live_view
+
+  on_mount {BikeBrigadeWeb.LiveHooks.FeatureFlags, {:require, :signup_map, "/campaigns/signup"}}
+
+  alias BikeBrigade.Utils
+  alias BikeBrigade.LocalizedDateTime
+  alias BikeBrigade.Accounts
+  alias BikeBrigade.Delivery
+  alias BikeBrigade.Delivery.Campaign
+  alias BikeBrigadeWeb.CampaignSignupLive.Week
+
+  @impl true
+  def mount(_params, _session, socket) do
+    if connected?(socket) do
+      Delivery.subscribe()
+    end
+
+    current_week =
+      LocalizedDateTime.today()
+      |> Date.beginning_of_week()
+
+    campaign_filter = {:current_week, current_week}
+
+    campaigns_and_opportunities = fetch_campaigns_and_opportunities(campaign_filter)
+    start_date = LocalizedDateTime.new!(current_week, ~T[00:00:00])
+    end_date = Date.add(current_week, 6) |> LocalizedDateTime.new!(~T[23:59:59])
+
+    {:ok,
+     socket
+     |> assign(:page, :campaigns_signup)
+     |> assign(:page_title, "Delivery Sign Up")
+     |> assign(:current_week, current_week)
+     |> assign(:campaign_filter, campaign_filter)
+     |> assign(
+       :campaign_task_counts,
+       Delivery.get_total_tasks_and_open_tasks(start_date, end_date)
+     )
+     |> assign(:showing_urgent_campaigns, false)
+     |> assign(:campaigns_and_opportunities, campaigns_and_opportunities)
+     |> assign_sections()}
+  end
+
+  @impl true
+  def handle_params(%{"campaign_ids" => campaign_ids}, _url, socket) do
+    campaign_filter = {:campaign_ids, campaign_ids}
+    # We are joining campaigns and opportunities so that they can be displayed
+    # as a intermixed list of things that people can sign up for.
+    # This is why you will see a lot of long variables. Sorry.
+    campaigns_and_opportunities = fetch_campaigns_and_opportunities(campaign_filter)
+
+    start_date = LocalizedDateTime.now()
+    end_date = Date.add(start_date, 2) |> LocalizedDateTime.new!(~T[23:59:59])
+
+    {:noreply,
+     socket
+     |> assign(:campaigns_and_opportunities, campaigns_and_opportunities)
+     |> assign(:campaign_filter, campaign_filter)
+     |> assign(
+       :campaign_task_counts,
+       Delivery.get_total_tasks_and_open_tasks(start_date, end_date)
+     )
+     |> assign(:showing_urgent_campaigns, true)
+     |> assign_sections()}
+  end
+
+  def handle_params(params, _url, socket) do
+    {:noreply,
+     socket
+     |> assign(:showing_urgent_campaigns, false)
+     |> apply_action(socket.assigns.live_action, params)
+     |> assign_sections()}
+  end
+
+  # -- Delivery callbacks
+
+  @broadcasted_infos [
+    :task_created,
+    :task_deleted,
+    :task_updated,
+    :campaign_rider_created,
+    :campaign_rider_deleted
+  ]
+
+  @impl Phoenix.LiveView
+  def handle_info({event, entity}, socket) when event in @broadcasted_infos do
+    if entity_in_campaigns?(socket, entity.campaign_id) do
+      {:noreply, socket |> refetch_and_assign_data() |> assign_sections()}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  @impl Phoenix.LiveView
+  @doc "silently ignore other kinds of messages"
+  def handle_info(_, socket), do: {:noreply, socket}
+
+  ## -- End Delivery callbacks
+
+  @impl true
+  def handle_event("use_classic_signup", _params, socket) do
+    case Accounts.update_user_flags(socket.assigns.current_user, %{signup_map: false}) do
+      {:ok, _user} ->
+        {:noreply,
+         socket
+         |> put_flash(
+           :info,
+           "Switched to the classic sign-up page. You can switch back to the map any time."
+         )
+         |> push_navigate(to: classic_path(socket.assigns))}
+
+      {:error, _changeset} ->
+        {:noreply, put_flash(socket, :error, "Couldn't switch to the classic view")}
+    end
+  end
+
+  defp classic_path(%{campaign_filter: {:campaign_ids, ids}}),
+    do: ~p"/campaigns/signup?#{%{campaign_ids: ids}}"
+
+  defp classic_path(%{current_week: week}), do: ~p"/campaigns/signup?#{%{current_week: week}}"
+
+  defp apply_action(socket, :index, params) do
+    socket =
+      case params do
+        %{"current_week" => week} ->
+          week = Date.from_iso8601!(week)
+          campaign_filter = {:current_week, week}
+
+          assign(socket,
+            current_week: week,
+            campaign_filter: campaign_filter,
+            campaigns_and_opportunities: fetch_campaigns_and_opportunities(campaign_filter),
+            campaign_task_counts: Delivery.get_total_tasks_and_open_tasks(week)
+          )
+
+        _ ->
+          socket
+      end
+
+    socket
+    |> assign(:campaign, nil)
+  end
+
+  # The week view shows all seven days, even empty ones; the urgent view only the days with deliveries.
+  defp assign_sections(socket) do
+    %{campaigns_and_opportunities: items_by_date, campaign_task_counts: counts} = socket.assigns
+
+    dates =
+      if socket.assigns.showing_urgent_campaigns do
+        Enum.map(items_by_date, fn {date, _} -> date end)
+      else
+        Date.range(socket.assigns.current_week, Date.add(socket.assigns.current_week, 6))
+        |> Enum.to_list()
+      end
+
+    sections = Week.sections(dates, items_by_date, counts, socket.assigns.current_user.rider_id)
+    assign(socket, :sections, sections)
+  end
+
+  @campaign_preloads [:program, :latest_message, :scheduled_message, location: [:neighborhood]]
+
+  defp fetch_campaigns_and_opportunities({:campaign_ids, campaign_ids}) do
+    Delivery.list_campaigns(
+      campaign_ids: campaign_ids,
+      preload: @campaign_preloads,
+      public: true
+    )
+    |> Enum.reverse()
+    |> Utils.ordered_group_by(&LocalizedDateTime.to_date(&1.delivery_start))
+  end
+
+  defp fetch_campaigns_and_opportunities({:current_week, current_week}) do
+    opportunities =
+      Delivery.list_opportunities(
+        start_date: current_week,
+        end_date: Date.add(current_week, 6),
+        published: true,
+        preload: [location: [:neighborhood], program: [:items]]
+      )
+
+    campaigns =
+      Delivery.list_campaigns(
+        start_date: current_week,
+        end_date: Date.add(current_week, 6),
+        public: true,
+        preload: @campaign_preloads
+      )
+
+    (opportunities ++ campaigns)
+    |> Enum.sort_by(& &1.delivery_start, Date)
+    |> Utils.ordered_group_by(&LocalizedDateTime.to_date(&1.delivery_start))
+  end
+
+  # TODO HACK: right now everytime something about a task, or campaign rider
+  # changes (add, edit, delete), we refetch all tasks and campaign riders.
+  # This may eventually become a problem.
+  defp refetch_and_assign_data(socket) do
+    campaign_filter = socket.assigns.campaign_filter
+    week = socket.assigns.current_week
+
+    socket
+    |> assign(:campaign_task_counts, Delivery.get_total_tasks_and_open_tasks(week))
+    |> assign(:campaigns_and_opportunities, fetch_campaigns_and_opportunities(campaign_filter))
+  end
+
+  # Use this to determine if we need to refetch data to update the liveview.
+  # ex: dispatcher changes riders/tasks, or another rider signs up -> refetch.
+  defp entity_in_campaigns?(socket, entity_campaign_id) do
+    socket.assigns.campaigns_and_opportunities
+    |> Enum.flat_map(fn {_date, campaigns_and_opportunities} -> campaigns_and_opportunities end)
+    |> Enum.any?(fn c_or_o -> match?(%Campaign{}, c_or_o) and c_or_o.id == entity_campaign_id end)
+  end
+
+  ## -- Components
+
+  attr :section, :map, required: true
+
+  defp day_heading(assigns) do
+    ~H"""
+    <div class="sticky z-10 flex items-baseline justify-between gap-2 py-3 -mx-4 px-4 border-b border-base-300 bg-base-100 top-[var(--signup-sticky-top,0px)] xl:mx-0 xl:px-0">
+      <h2 class="text-base font-bold">
+        {Calendar.strftime(@section.date, "%A, %b %-d")}
+        <span :if={@section.today?} class="font-medium text-base-content/60">· Today</span>
+      </h2>
+      <%!-- Red on phones; on wide screens the red is kept for the cards themselves --%>
+      <span class={[
+        "text-xs font-semibold xl:text-base-content/60",
+        if(@section.open_count > 0, do: "text-error", else: "text-base-content/60")
+      ]}>
+        {day_summary(@section)}
+      </span>
+    </div>
+    """
+  end
+
+  # Nothing to say about a week that's over.
+  defp week_summary(sections) do
+    upcoming = Enum.reject(sections, & &1.past?)
+
+    case upcoming |> Enum.map(& &1.open_count) |> Enum.sum() do
+      _ when upcoming == [] -> nil
+      0 -> "Every spot is filled this week"
+      open -> "#{open} #{Inflex.inflect("spot", open)} still open this week"
+    end
+  end
+
+  attr :section, :map, required: true
+  attr :wide, :boolean, default: false
+
+  # A day in the day strip. On phones it shows a red dot when spots are open; the wide
+  # version spells out the day's open count instead.
+  defp day_button(assigns) do
+    ~H"""
+    <button
+      type="button"
+      data-day-button={@section.id}
+      data-label={Calendar.strftime(@section.date, "%A")}
+      aria-label={"#{Calendar.strftime(@section.date, "%A %B %-d")}#{if @section.open_count > 0 and not @section.past?, do: ", #{@section.open_count} spots open"}"}
+      class={[
+        "group/day flex flex-col items-center justify-center rounded-field border cursor-pointer",
+        "border-base-300 bg-base-100 aria-current:bg-primary aria-current:border-primary aria-current:text-primary-content",
+        if(@wide, do: "min-h-13 gap-0.5", else: "min-h-14 gap-0.5"),
+        @section.past? && "text-base-content/60"
+      ]}
+    >
+      <%= if @wide do %>
+        <span class="text-xs font-semibold">{Calendar.strftime(@section.date, "%a %-d")}</span>
+        <span class="text-[11px] font-semibold text-base-content/60 group-aria-current/day:text-primary-content/80">
+          {day_count(@section)}
+        </span>
+      <% else %>
+        <span class="text-[11px] font-semibold uppercase">
+          {Calendar.strftime(@section.date, "%a")}
+        </span>
+        <span class="text-base font-bold leading-none">{@section.date.day}</span>
+        <span
+          aria-hidden="true"
+          class={[
+            "size-1.5 rounded-full",
+            if(@section.open_count > 0 and not @section.past?, do: "bg-error", else: "bg-transparent")
+          ]}
+        ></span>
+      <% end %>
+    </button>
+    """
+  end
+
+  defp day_count(%{past?: true}), do: "Done"
+  defp day_count(%{items: []}), do: "None"
+  defp day_count(%{open_count: 0}), do: "Full"
+  defp day_count(%{open_count: open}), do: "#{open} open"
+
+  defp day_summary(%{items: []}), do: "No deliveries"
+  defp day_summary(%{past?: true}), do: "Completed"
+
+  defp day_summary(%{items: items, open_count: open}) do
+    deliveries = "#{length(items)} #{Inflex.inflect("delivery", length(items))}"
+    if open > 0, do: "#{deliveries} · #{open} open", else: "#{deliveries} · all full"
+  end
+
+  attr :section, :map, required: true
+
+  # One day's deliveries on a time-scaled timeline (positions come from Week.sections/4).
+  defp timeline(assigns) do
+    ~H"""
+    <p :if={@section.items == []} class="py-4 text-sm text-base-content/60">
+      Nothing scheduled.
+    </p>
+    <div
+      :if={@section.items != []}
+      class="relative mt-4"
+      style={"height: #{@section.layout.height}px"}
+    >
+      <%= for tick <- @section.layout.ticks do %>
+        <span
+          class="absolute left-0 text-xs font-semibold leading-4 text-base-content/70"
+          style={"top: #{tick.top - 8}px"}
+        >
+          {tick.label}
+        </span>
+        <span
+          aria-hidden="true"
+          class="absolute right-0 border-t border-base-300 left-13"
+          style={"top: #{tick.top}px"}
+        ></span>
+      <% end %>
+      <div
+        :for={slot <- @section.layout.slots}
+        class="absolute right-0 flex flex-col gap-1.5 left-15"
+        style={"top: #{slot.top}px"}
+      >
+        <.delivery_card :for={item <- slot.items} item={item} section={@section} />
+      </div>
+    </div>
+    """
+  end
+
+  attr :item, :map, required: true
+  attr :section, :map, required: true
+
+  # Unselected, a card shows its status chip; selecting it (done by the SignupWeek hook,
+  # which sets data-selected) swaps the chip for the action button.
+  defp delivery_card(assigns) do
+    ~H"""
+    <div
+      id={@item.dom_id}
+      class={[
+        "group flex items-center gap-2 px-2 py-1.5 border rounded-box campaign-item",
+        "bg-base-200 border-base-300 data-selected:bg-primary/10 data-selected:border-primary/40",
+        @item.state == :done && "opacity-70 data-selected:opacity-100"
+      ]}
+      style={"height: #{Week.card_height()}px"}
+      data-signup-item
+      data-day={@section.id}
+      data-code={@item.code}
+      data-name={@item.name}
+      data-lat={@item.lat}
+      data-lng={@item.lng}
+      data-address={@item.address}
+    >
+      <button
+        type="button"
+        data-select
+        class="flex items-center flex-1 min-w-0 gap-2 text-left cursor-pointer"
+      >
+        <span class="min-w-9 px-1.5 py-1 text-[11px] font-bold tracking-wide text-center rounded-field bg-secondary text-secondary-content group-data-selected:bg-primary group-data-selected:text-primary-content">
+          {@item.code}
+        </span>
+        <span class="flex flex-col flex-1 min-w-0">
+          <span class="text-sm font-semibold truncate" data-test-group="campaign-name">
+            {@item.name}
+          </span>
+          <span class="flex min-w-0 gap-1 text-xs">
+            <span class="truncate text-base-content/70">
+              {@item.time}<span :if={@item.address}> · {@item.address}</span><span
+                :if={@item.neighborhood}
+                class="hidden md:inline"
+              > · {@item.neighborhood}</span>
+            </span>
+            <%!-- Tablet and wider have no chip, so the open count goes here --%>
+            <span
+              :if={@item.state == :open}
+              class="hidden font-semibold shrink-0 md:inline text-error"
+            >
+              · {@item.open_count} open
+            </span>
+          </span>
+        </span>
+        <%!-- Phones show a status chip that selecting swaps for the button; tablet and wider always show the button. --%>
+        <span class={[
+          "badge badge-sm font-bold whitespace-nowrap group-data-selected:hidden md:hidden",
+          chip_class(@item.state)
+        ]}>
+          {@item.chip}
+        </span>
+      </button>
+      <.card_action item={@item} />
+    </div>
+    """
+  end
+
+  defp chip_class(:open), do: "badge-error badge-soft"
+  defp chip_class(:signed_up), do: "badge-success badge-soft"
+  defp chip_class(:external), do: "badge-primary badge-soft"
+  defp chip_class(_), do: "badge-ghost text-base-content/70"
+
+  attr :item, :map, required: true
+
+  defp card_action(%{item: %{href: nil}} = assigns) do
+    ~H"""
+    <span class="hidden btn btn-sm btn-disabled group-data-selected:inline-flex md:inline-flex">
+      {@item.button}
+    </span>
+    """
+  end
+
+  defp card_action(%{item: %{external?: true}} = assigns) do
+    ~H"""
+    <a
+      href={@item.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="hidden btn btn-sm btn-primary group-data-selected:inline-flex md:inline-flex"
+    >
+      {@item.button}
+    </a>
+    """
+  end
+
+  defp card_action(assigns) do
+    ~H"""
+    <.link
+      navigate={@item.href}
+      aria-label={@item[:aria]}
+      class={[
+        "hidden btn btn-sm group-data-selected:inline-flex md:inline-flex",
+        action_class(@item.state)
+      ]}
+    >
+      {@item.button}
+    </.link>
+    """
+  end
+
+  defp action_class(:open), do: "btn-primary"
+  defp action_class(:full), do: "btn-primary btn-outline"
+  defp action_class(:signed_up), do: "btn-success btn-soft"
+  defp action_class(_), do: "btn-primary"
+end

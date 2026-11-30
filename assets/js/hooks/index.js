@@ -12,6 +12,7 @@ import StatsDashboardChart from './stats_dashboard_chart';
 import Frame from './frame';
 import TagsComponent from './tags_component';
 import LeafletMap from './leaflet_map';
+import SignupWeek from './signup_week';
 import Flash from './flash';
 
 
@@ -30,5 +31,6 @@ export default {
   Frame,
   TagsComponent,
   LeafletMap,
+  SignupWeek,
   Flash
 }

@@ -722,6 +722,11 @@ defmodule BikeBrigadeWeb.CoreComponents do
     """
   end
 
+  @doc "Public Mapbox token used for map tiles."
+  def mapbox_access_token,
+    do:
+      "pk.eyJ1IjoibXZleXRzbWFuIiwiYSI6ImNrYWN0eHV5eTBhMTMycXI4bnF1czl2ejgifQ.xGiR6ANmMCZCcfZ0x_Mn4g"
+
   @doc """
 
   Renders a map.
@@ -750,7 +755,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
         id={@id}
         data-lat={lat(@coords)}
         data-lng={lng(@coords)}
-        data-mapbox_access_token="pk.eyJ1IjoibXZleXRzbWFuIiwiYSI6ImNrYWN0eHV5eTBhMTMycXI4bnF1czl2ejgifQ.xGiR6ANmMCZCcfZ0x_Mn4g"
+        data-mapbox_access_token={mapbox_access_token()}
         data-initial_layers={Jason.encode!(@initial_layers)}
         class="h-full"
       >

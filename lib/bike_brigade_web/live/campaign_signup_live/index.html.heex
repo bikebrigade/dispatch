@@ -30,6 +30,15 @@
   </div>
 </nav>
 
+<button
+  id="use-signup-map"
+  type="button"
+  phx-click="use_signup_map"
+  class="h-auto min-h-0 px-0 mb-2 btn btn-link btn-sm"
+>
+  <Heroicons.map class="w-4 h-4" /> Try the new sign-up page with a map
+</button>
+
 <%!-- Nav only for urgent list of campaigns --%>
 <nav :if={@showing_urgent_campaigns}>
   <.button

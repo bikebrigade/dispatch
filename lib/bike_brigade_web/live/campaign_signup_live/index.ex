@@ -3,13 +3,23 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Index do
 
   alias BikeBrigade.Utils
   alias BikeBrigade.LocalizedDateTime
+  alias BikeBrigade.Accounts
   alias BikeBrigade.Delivery
   alias BikeBrigade.Delivery.{Opportunity, Campaign}
 
   import BikeBrigadeWeb.CampaignHelpers
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, session, socket) do
+    # Users with the signup_map flag get the new page (CampaignSignupLive.MapIndex), with the same week or campaigns.
+    if socket.assigns.current_user.flags.signup_map do
+      {:ok, push_navigate(socket, to: ~p"/campaigns/signup/map?#{params}")}
+    else
+      mount_classic(params, session, socket)
+    end
+  end
+
+  defp mount_classic(_params, _session, socket) do
     if connected?(socket) do
       Delivery.subscribe()
     end
@@ -89,6 +99,23 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Index do
   @impl Phoenix.LiveView
   @doc "silently ignore other kinds of messages"
   def handle_info(_, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_event("use_signup_map", _params, socket) do
+    case Accounts.update_user_flags(socket.assigns.current_user, %{signup_map: true}) do
+      {:ok, _user} ->
+        query =
+          case socket.assigns.campaign_filter do
+            {:campaign_ids, ids} -> %{campaign_ids: ids}
+            {:current_week, week} -> %{current_week: week}
+          end
+
+        {:noreply, push_navigate(socket, to: ~p"/campaigns/signup/map?#{query}")}
+
+      {:error, _changeset} ->
+        {:noreply, put_flash(socket, :error, "Couldn't switch to the new sign-up page")}
+    end
+  end
 
   ## -- End Delivery callbacks
 

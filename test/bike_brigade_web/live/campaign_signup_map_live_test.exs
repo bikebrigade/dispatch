@@ -1,0 +1,311 @@
+defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
+  use BikeBrigadeWeb.ConnCase, async: false
+  alias BikeBrigade.{Accounts, Delivery, LocalizedDateTime}
+
+  import Phoenix.LiveViewTest
+
+  describe "Index - General" do
+    setup ctx do
+      program = fixture(:program, %{name: "ACME Delivery"})
+      res = login_as_rider_with_signup_map(ctx)
+      Map.merge(res, %{program: program})
+    end
+
+    test "It displays the expected number of campaigns for this week", ctx do
+      campaigns =
+        for _n <- 1..3 do
+          fixture(:campaign, %{program_id: ctx.program.id})
+        end
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+
+      for c <- campaigns do
+        assert has_element?(live, "#campaign-#{c.id}")
+      end
+    end
+
+    test "It doesn't display private campaigns", ctx do
+      private_campaigns =
+        for _n <- 1..3 do
+          fixture(:campaign_private)
+        end
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+
+      for c <- private_campaigns do
+        refute has_element?(live, "#campaign-#{c.id}")
+      end
+    end
+
+    test "It displays a campaign in a future week", ctx do
+      campaign =
+        fixture(:campaign, %{
+          program_id: ctx.program.id,
+          delivery_start: LocalizedDateTime.now() |> DateTime.add(7, :day),
+          delivery_end:
+            LocalizedDateTime.now() |> DateTime.add(7, :day) |> DateTime.add(60, :second)
+        })
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      refute has_element?(live, "#campaign-#{campaign.id}")
+
+      week_ahead = LocalizedDateTime.now() |> Date.add(7)
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{week_ahead}")
+      assert has_element?(live, "#campaign-#{campaign.id}")
+    end
+
+    test "It displays a campaign in a previous week; button says 'Completed'", ctx do
+      campaign = make_campaign_in_past(ctx.program.id)
+
+      fixture(:task, %{campaign: campaign, rider: nil})
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      refute has_element?(live, "#campaign-#{campaign.id}")
+
+      week_ago = LocalizedDateTime.now() |> Date.add(-7)
+      {:ok, live, html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{week_ago}")
+      assert has_element?(live, "#campaign-#{campaign.id}")
+      assert html =~ "Completed"
+    end
+
+    test "Campaigns with no tasks display correct copy", ctx do
+      campaign = fixture(:campaign, %{program_id: ctx.program.id})
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      assert has_element?(live, "#campaign-#{campaign.id}", "Not ready")
+    end
+
+    test "It shows every day of the week, with a heading and a button in the day strip", ctx do
+      fixture(:campaign, %{program_id: ctx.program.id})
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+
+      week = LocalizedDateTime.today() |> Date.beginning_of_week()
+
+      for date <- Date.range(week, Date.add(week, 6)) do
+        assert has_element?(live, "section#day-#{date}")
+        assert has_element?(live, ~s{[data-day-button="day-#{date}"]})
+      end
+    end
+
+    test "Cards show the program's short name and the pickup address", ctx do
+      {:ok, program} =
+        Delivery.update_program(ctx.program, %{short_code: "acm"})
+
+      campaign = fixture(:campaign, %{program_id: program.id})
+      fixture(:task, %{campaign: campaign, rider: nil})
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+
+      assert has_element?(live, "#campaign-#{campaign.id}[data-code=ACM]", "ACM")
+      assert has_element?(live, "#campaign-#{campaign.id}", campaign.location.address)
+    end
+
+    test "A day whose last delivery starts at 11 PM ends at 12 AM, not 12 PM", ctx do
+      next_monday = LocalizedDateTime.today() |> Date.beginning_of_week() |> Date.add(7)
+      start = LocalizedDateTime.new!(next_monday, ~T[23:00:00])
+
+      fixture(:campaign, %{
+        program_id: ctx.program.id,
+        delivery_start: start,
+        delivery_end: DateTime.add(start, 30, :minute)
+      })
+
+      {:ok, _live, html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{next_monday}")
+      ticks = html |> Floki.parse_document!() |> Floki.find("section#day-#{next_monday}")
+
+      assert Floki.text(ticks) =~ "11 PM"
+      assert Floki.text(ticks) =~ "12 AM"
+      refute Floki.text(ticks) =~ "12 PM"
+    end
+  end
+
+  describe "Index - user without a rider" do
+    test "sees open deliveries as open, not as signed up", ctx do
+      user = fixture(:user, %{})
+      {:ok, user} = Accounts.update_user_flags(user, %{signup_map: true})
+      conn = login_user(ctx.conn, user)
+
+      campaign = fixture(:campaign, %{program_id: fixture(:program).id})
+      fixture(:task, %{campaign: campaign, rider: nil})
+      fixture(:task, %{campaign: campaign, rider: nil})
+
+      {:ok, live, _html} = live(conn, ~p"/campaigns/signup/map")
+
+      assert has_element?(live, "#campaign-#{campaign.id}", "2 open")
+      refute has_element?(live, "#campaign-#{campaign.id}", "Signed up")
+    end
+  end
+
+  describe "Index - Campaign shows correct signup button" do
+    setup ctx do
+      program = fixture(:program, %{name: "ACME Delivery"})
+      res = login_as_rider_with_signup_map(ctx)
+      Map.merge(res, %{program: program})
+    end
+
+    test "A campaign shows the correct filled to total tasks", ctx do
+      campaign = fixture(:campaign, %{program_id: ctx.program.id})
+      rider_1 = fixture(:rider, %{name: "Hannah Bannana"})
+      _rider_2 = fixture(:rider, %{name: "Kiwi Stevie"})
+      fixture(:task, %{campaign: campaign, rider: rider_1})
+      fixture(:task, %{campaign: campaign, rider: nil})
+
+      {:ok, _live, html} = live(ctx.conn, ~p"/campaigns/signup/map")
+
+      # HACK to cleanup html with tons of whitespace.
+      # Could also just use Floki to find the element and test it's there.
+      normalized_html = html |> String.split() |> Enum.join(" ")
+      assert normalized_html =~ "1 open"
+    end
+
+    test "'Join as backup' when every task is assigned", ctx do
+      campaign = fixture(:campaign, %{program_id: ctx.program.id})
+      fixture(:task, %{campaign: campaign, rider: fixture(:rider)})
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      assert has_element?(live, "#campaign-#{campaign.id}", "Full")
+      assert has_element?(live, "#campaign-#{campaign.id} a", "Join as backup")
+    end
+
+    test "'signup' when rider hasn't signed up and there are open tasks", ctx do
+      campaign = fixture(:campaign, %{program_id: ctx.program.id})
+      rider_1 = fixture(:rider, %{name: "Hannah Bannana"})
+      fixture(:rider, %{name: "Kiwi Stevie"})
+      fixture(:task, %{campaign: campaign, rider: rider_1})
+      fixture(:task, %{campaign: campaign, rider: nil})
+
+      {:ok, _live, html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      assert html =~ "Sign up"
+    end
+
+    test "'signed up for N deliveries' if open deliveries and rider has at least one.", ctx do
+      campaign = fixture(:campaign, %{program_id: ctx.program.id})
+      fixture(:task, %{campaign: campaign, rider: ctx.rider})
+      fixture(:task, %{campaign: campaign, rider: ctx.rider})
+      fixture(:task, %{campaign: campaign, rider: nil})
+
+      {:ok, _live, html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      assert html =~ "Signed up for 2 deliveries"
+    end
+  end
+
+  describe "Index - filter by urgent campaign" do
+    setup ctx do
+      program = fixture(:program, %{name: "ACME Delivery"})
+      res = login_as_rider_with_signup_map(ctx)
+
+      campaign = fixture(:campaign, %{program_id: program.id})
+      campaign2 = fixture(:campaign, %{program_id: program.id})
+      campaign3 = fixture(:campaign, %{program_id: program.id})
+
+      Map.merge(res, %{
+        program: program,
+        campaign: campaign,
+        campaign2: campaign2,
+        campaign3: campaign3
+      })
+    end
+
+    test "It shows urgent campaigns when called with `campaign_ids`", ctx do
+      {:ok, live, html} =
+        live(
+          ctx.conn,
+          ~p"/campaigns/signup/map?campaign_ids[]=#{ctx.campaign.id}&campaign_ids[]=#{ctx.campaign2.id}"
+        )
+
+      assert html =~ "These deliveries need riders in the next 48 hours:"
+      assert live |> has_element?("#campaign-#{ctx.campaign.id}")
+      assert live |> has_element?("#campaign-#{ctx.campaign2.id}")
+      refute live |> has_element?("#campaign-#{ctx.campaign3.id}")
+
+      # assert that only 2 campaigns - the ones who's ids we sent
+      assert Floki.parse_document!(html)
+             |> Floki.find(".campaign-item")
+             |> Enum.count() == 2
+    end
+  end
+
+  describe "Index - show opportunities (links to spreadhseet)" do
+    setup ctx do
+      program = fixture(:program, %{name: "ACME Delivery"})
+      res = login_as_rider_with_signup_map(ctx)
+      Map.merge(res, %{program: program})
+    end
+
+    test "It displays the link to the spreadsheet", ctx do
+      campaigns =
+        for _n <- 1..3 do
+          fixture(:campaign, %{program_id: ctx.program.id})
+        end
+
+      opportunity = fixture(:opportunity, %{program_id: ctx.program.id, published: true})
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+
+      for c <- campaigns do
+        assert has_element?(live, "#campaign-#{c.id}")
+      end
+
+      assert has_element?(live, ~s{[href="#{opportunity.signup_link}"]})
+    end
+  end
+
+  describe "Flag" do
+    test "riders without the signup_map flag are sent to the classic page", ctx do
+      %{conn: conn} = login_as_rider(ctx)
+
+      assert {:error, {:live_redirect, %{to: "/campaigns/signup"}}} =
+               live(conn, ~p"/campaigns/signup/map")
+    end
+
+    test "the classic page sends flagged riders to the map, keeping the week", ctx do
+      %{conn: conn} = login_as_rider_with_signup_map(ctx)
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               live(conn, ~p"/campaigns/signup?current_week=2026-11-23")
+
+      assert to == "/campaigns/signup/map?current_week=2026-11-23"
+    end
+
+    test "switching to the classic view turns the flag off", ctx do
+      %{conn: conn, user: user} = login_as_rider_with_signup_map(ctx)
+      {:ok, live, _html} = live(conn, ~p"/campaigns/signup/map")
+
+      live |> element("#use-classic-signup") |> render_click()
+
+      assert_redirect(
+        live,
+        ~p"/campaigns/signup?current_week=#{Date.beginning_of_week(LocalizedDateTime.today())}"
+      )
+
+      refute Accounts.get_user(user.id).flags.signup_map
+    end
+
+    test "trying the new page from the classic one turns the flag on", ctx do
+      %{conn: conn, user: user} = login_as_rider(ctx)
+      {:ok, live, _html} = live(conn, ~p"/campaigns/signup")
+
+      live |> element("#use-signup-map") |> render_click()
+
+      assert_redirect(
+        live,
+        ~p"/campaigns/signup/map?current_week=#{Date.beginning_of_week(LocalizedDateTime.today())}"
+      )
+
+      assert Accounts.get_user(user.id).flags.signup_map
+    end
+  end
+
+  defp login_as_rider_with_signup_map(ctx) do
+    %{user: user} = res = login_as_rider(ctx)
+    {:ok, user} = Accounts.update_user_flags(user, %{signup_map: true})
+    %{res | user: user}
+  end
+
+  defp make_campaign_in_past(program_id) do
+    fixture(:campaign, %{
+      program_id: program_id,
+      delivery_start: LocalizedDateTime.now() |> DateTime.add(-7, :day),
+      delivery_end: LocalizedDateTime.now() |> DateTime.add(-7, :day) |> DateTime.add(60, :second)
+    })
+  end
+end

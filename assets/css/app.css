@@ -1,4 +1,6 @@
 @import "tailwindcss" source(none);
+/* Leaflet 1.9.4's stylesheet (matches the npm package), for maps rendered outside a shadow root */
+@import "../vendor/leaflet.css";
 @source "../js";
 @source "../../lib/bike_brigade_web.ex";
 @source "../../lib/bike_brigade_web";
@@ -223,4 +225,19 @@
   .min-h-screen-safe {
     min-height: var(--app-height);
   }
+}
+
+/*
+  Delivery sign-up map pins (assets/js/hooks/signup_week.js). Leaflet puts the icon's
+  top-left corner on the pickup spot; the body is shifted so its pointer's tip sits there.
+*/
+.signup-pin {
+  width: 0;
+  height: 0;
+}
+.signup-pin .signup-pin-body {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
 }
