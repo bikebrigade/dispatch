@@ -355,7 +355,6 @@
         <form
           id="selfie-form"
           phx-change="validate_selfie"
-          phx-submit="upload_selfie"
           class="flex flex-col gap-3"
         >
           <label
@@ -371,15 +370,13 @@
               aria-invalid={selfie_error_ids(@uploads.selfie) != [] && "true"}
             />
           </label>
-          <p id="selfie-help" class="text-sm text-base-content/70">One photo, up to 20 MB.</p>
-          <p
+          <.error
             :for={error <- upload_errors(@uploads.selfie)}
             id={selfie_error_id(error)}
-            class="alert alert-error"
             role="alert"
           >
             {selfie_upload_error(error)}
-          </p>
+          </.error>
           <div :for={entry <- @uploads.selfie.entries} class="flex flex-col gap-2">
             <.live_img_preview
               :if={entry.client_type in ["image/jpeg", "image/png", "image/webp"]}
@@ -393,14 +390,13 @@
               max="100"
               aria-label="Photo upload progress"
             >{entry.progress}%</progress>
-            <p
+            <.error
               :for={error <- upload_errors(@uploads.selfie, entry)}
               id={selfie_error_id(entry, error)}
-              class="alert alert-error"
               role="alert"
             >
               {selfie_upload_error(error)}
-            </p>
+            </.error>
             <button
               type="button"
               phx-click="cancel_selfie"
@@ -408,17 +404,15 @@
               class="btn btn-ghost btn-sm self-start"
             >Remove photo</button>
           </div>
-          <p :if={@selfie_error} class="alert alert-error" role="alert">{@selfie_error}</p>
+          <.error :if={@selfie_error} role="alert">{@selfie_error}</.error>
           <button
-            type="submit"
+            :if={@selfie_failed}
+            type="button"
+            phx-click="retry_selfie"
             phx-disable-with="Uploading…"
-            disabled={
-              @uploads.selfie.entries == [] or
-                Enum.any?(@uploads.selfie.entries, &(!&1.done? or !&1.valid?))
-            }
             class="btn btn-primary self-start"
           >
-            Upload selfie
+            Try again
           </button>
         </form>
       </div>

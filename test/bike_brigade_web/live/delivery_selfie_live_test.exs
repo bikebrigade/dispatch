@@ -24,9 +24,8 @@ defmodule BikeBrigadeWeb.DeliverySelfieLiveTest do
     end)
 
     assert has_element?(ctx.view, "input[type=file][capture=user]")
-    assert has_element?(ctx.view, "#selfie-form button[type=submit][disabled]")
+    refute has_element?(ctx.view, "#selfie-form button", "Try again")
     upload_photo(ctx.view)
-    ctx.view |> form("#selfie-form") |> render_submit()
 
     assert render(ctx.view) =~ "Selfie uploaded. Thank you!"
     refute has_element?(ctx.view, "[data-phx-upload-ref] img")
@@ -36,21 +35,18 @@ defmodule BikeBrigadeWeb.DeliverySelfieLiveTest do
     date = LocalizedDateTime.to_date(ctx.campaign.delivery_start)
     assert body =~ "#{date} - #{ctx.rider.name} - #{ctx.program.name}"
     assert body =~ "selfie bytes"
-    assert has_element?(ctx.view, "#selfie-form button[type=submit][disabled]")
+    refute has_element?(ctx.view, "#selfie-form button", "Try again")
   end
 
   test "retains the photo for retry when Drive fails", %{view: view} do
-    Req.Test.stub(BikeBrigade.Google, fn conn -> Plug.Conn.send_resp(conn, 403, "forbidden") end)
+    stub_drive_failure()
     upload_photo(view)
-    view |> form("#selfie-form") |> render_submit()
 
     assert has_element?(
              view,
              "#selfie-form [role=alert]",
              "Couldn't upload your selfie. Please try again."
            )
-
-    assert has_element?(view, "#selfie-form button[type=submit]:not([disabled])")
 
     test_pid = self()
 
@@ -60,16 +56,19 @@ defmodule BikeBrigadeWeb.DeliverySelfieLiveTest do
       Req.Test.json(conn, %{"id" => "retry-id"})
     end)
 
-    view |> form("#selfie-form") |> render_submit()
+    view |> element("#selfie-form button", "Try again") |> render_click()
     assert render(view) =~ "Selfie uploaded. Thank you!"
+    refute has_element?(view, "#selfie-form button", "Try again")
     assert_receive {:drive_upload, body}
     assert body =~ "selfie bytes"
   end
 
-  test "can remove a selected photo", %{view: view} do
+  test "can remove a photo that failed to upload", %{view: view} do
+    stub_drive_failure()
     upload_photo(view)
     view |> element("button", "Remove photo") |> render_click()
-    assert has_element?(view, "#selfie-form button[type=submit][disabled]")
+    refute has_element?(view, "#selfie-form button", "Try again")
+    refute has_element?(view, "#selfie-form [role=alert]")
     refute render(view) =~ "selfie.jpg"
   end
 
@@ -97,19 +96,14 @@ defmodule BikeBrigadeWeb.DeliverySelfieLiveTest do
 
     assert has_element?(
              view,
-             ~s(#selfie-form input[type="file"][aria-describedby~="selfie-help"])
-           )
-
-    assert has_element?(
-             view,
-             ~s(#selfie-form input[type="file"][aria-describedby~="#{error_id}"])
+             ~s(#selfie-form input[type="file"][aria-describedby="#{error_id}"])
            )
 
     view |> element("button", "Remove photo") |> render_click()
 
     refute has_element?(view, "##{error_id}")
     refute has_element?(view, ~s(#selfie-form input[type="file"][aria-invalid]))
-    assert has_element?(view, ~s(#selfie-form input[type="file"][aria-describedby="selfie-help"]))
+    refute has_element?(view, ~s(#selfie-form input[type="file"][aria-describedby]))
   end
 
   test "associates upload-level errors with the file input", %{view: view} do
@@ -127,7 +121,7 @@ defmodule BikeBrigadeWeb.DeliverySelfieLiveTest do
 
     assert has_element?(
              view,
-             ~s(#selfie-form input[type="file"][aria-describedby="selfie-help #{error_id}"])
+             ~s(#selfie-form input[type="file"][aria-describedby="#{error_id}"])
            )
   end
 
@@ -155,8 +149,6 @@ defmodule BikeBrigadeWeb.DeliverySelfieLiveTest do
     ])
     |> render_upload("selfie.jpg")
 
-    view |> form("#selfie-form") |> render_submit()
-
     assert render(view) =~
              "That file isn&#39;t a supported photo. Please choose a JPEG, PNG, WebP, or HEIC photo."
 
@@ -181,12 +173,14 @@ defmodule BikeBrigadeWeb.DeliverySelfieLiveTest do
     |> file_input("#selfie-form", :selfie, [%{name: "selfie.heic", content: heic, type: ""}])
     |> render_upload("selfie.heic")
 
-    view |> form("#selfie-form") |> render_submit()
-
     assert render(view) =~ "Selfie uploaded. Thank you!"
     assert_receive {:drive_upload, body}
     assert body =~ ~s("mimeType":"image/heic")
     assert body =~ heic
+  end
+
+  defp stub_drive_failure do
+    Req.Test.stub(BikeBrigade.Google, fn conn -> Plug.Conn.send_resp(conn, 403, "forbidden") end)
   end
 
   defp upload_photo(view) do
