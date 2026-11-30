@@ -188,6 +188,24 @@ defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
       assert has_element?(live, "#campaign-#{campaign.id} a", "Backup ✓")
     end
 
+    test "Updates a campaign's counts while the page is open", ctx do
+      campaign = fixture(:campaign, %{program_id: ctx.program.id})
+      task = fixture(:task, %{campaign: campaign, rider: nil})
+      fixture(:task, %{campaign: campaign, rider: nil})
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map")
+      assert has_element?(live, "#campaign-#{campaign.id}", "2 open")
+
+      {:ok, _} = Delivery.update_task(task, %{assigned_rider_id: fixture(:rider).id})
+      assert has_element?(live, "#campaign-#{campaign.id}", "1 open")
+
+      for t <- Delivery.get_campaign(campaign.id, preload: [:tasks]).tasks do
+        {:ok, _} = Delivery.delete_task(t)
+      end
+
+      assert has_element?(live, "#campaign-#{campaign.id}", "Not ready")
+    end
+
     test "'signup' when rider hasn't signed up and there are open tasks", ctx do
       campaign = fixture(:campaign, %{program_id: ctx.program.id})
       rider_1 = fixture(:rider, %{name: "Hannah Bannana"})

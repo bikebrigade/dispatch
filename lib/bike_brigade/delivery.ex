@@ -397,6 +397,22 @@ defmodule BikeBrigade.Delivery do
         query
       end
 
+    group_task_counts(query)
+  end
+
+  @doc """
+  Like `get_total_tasks_and_open_tasks/2`, but only for the given campaigns. Campaigns
+  without tasks are left out of the result.
+  """
+  def task_counts([]), do: %{}
+
+  def task_counts(campaign_ids) do
+    from(t in Task, as: :task, join: c in assoc(t, :campaign), as: :campaign)
+    |> where([campaign: c], c.id in ^campaign_ids)
+    |> group_task_counts()
+  end
+
+  defp group_task_counts(query) do
     query =
       from [task: t, campaign: c] in query,
         group_by: c.id,

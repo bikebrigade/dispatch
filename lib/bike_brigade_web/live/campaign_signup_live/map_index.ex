@@ -21,60 +21,34 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
       Delivery.subscribe()
     end
 
-    current_week =
-      LocalizedDateTime.today()
-      |> Date.beginning_of_week()
-
-    campaign_filter = {:current_week, current_week}
-
-    campaigns_and_opportunities = fetch_campaigns_and_opportunities(campaign_filter)
-    start_date = LocalizedDateTime.new!(current_week, ~T[00:00:00])
-    end_date = Date.add(current_week, 6) |> LocalizedDateTime.new!(~T[23:59:59])
-
     {:ok,
      socket
      |> assign(:page, :campaigns_signup)
      |> assign(:page_title, "Delivery Sign Up")
-     |> assign(:current_week, current_week)
-     |> assign(:campaign_filter, campaign_filter)
-     |> assign(
-       :campaign_task_counts,
-       Delivery.get_total_tasks_and_open_tasks(start_date, end_date)
-     )
-     |> assign(:showing_urgent_campaigns, false)
-     |> assign(:campaigns_and_opportunities, campaigns_and_opportunities)
-     |> assign_sections()}
+     |> assign(:current_week, Date.beginning_of_week(LocalizedDateTime.today()))}
   end
 
+  # Data is loaded here rather than in mount, so it happens once per page load or week change.
   @impl true
   def handle_params(%{"campaign_ids" => campaign_ids}, _url, socket) do
-    campaign_filter = {:campaign_ids, campaign_ids}
-    # We are joining campaigns and opportunities so that they can be displayed
-    # as a intermixed list of things that people can sign up for.
-    # This is why you will see a lot of long variables. Sorry.
-    campaigns_and_opportunities = fetch_campaigns_and_opportunities(campaign_filter)
-
-    start_date = LocalizedDateTime.now()
-    end_date = Date.add(start_date, 2) |> LocalizedDateTime.new!(~T[23:59:59])
-
     {:noreply,
      socket
-     |> assign(:campaigns_and_opportunities, campaigns_and_opportunities)
-     |> assign(:campaign_filter, campaign_filter)
-     |> assign(
-       :campaign_task_counts,
-       Delivery.get_total_tasks_and_open_tasks(start_date, end_date)
-     )
      |> assign(:showing_urgent_campaigns, true)
-     |> assign_sections()}
+     |> load({:campaign_ids, campaign_ids})}
   end
 
   def handle_params(params, _url, socket) do
+    week =
+      case params do
+        %{"current_week" => week} -> Date.from_iso8601!(week)
+        _ -> socket.assigns.current_week
+      end
+
     {:noreply,
      socket
      |> assign(:showing_urgent_campaigns, false)
-     |> apply_action(socket.assigns.live_action, params)
-     |> assign_sections()}
+     |> assign(:current_week, week)
+     |> load({:current_week, week})}
   end
 
   # -- Delivery callbacks
@@ -84,13 +58,14 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     :task_deleted,
     :task_updated,
     :campaign_rider_created,
+    :campaign_rider_updated,
     :campaign_rider_deleted
   ]
 
   @impl Phoenix.LiveView
   def handle_info({event, entity}, socket) when event in @broadcasted_infos do
     if entity_in_campaigns?(socket, entity.campaign_id) do
-      {:noreply, socket |> refetch_and_assign_data() |> assign_sections()}
+      {:noreply, refresh_campaign(socket, entity.campaign_id)}
     else
       {:noreply, socket}
     end
@@ -124,31 +99,55 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
 
   defp classic_path(%{current_week: week}), do: ~p"/campaigns/signup?#{%{current_week: week}}"
 
-  defp apply_action(socket, :index, params) do
-    socket =
-      case params do
-        %{"current_week" => week} ->
-          week = Date.from_iso8601!(week)
-          campaign_filter = {:current_week, week}
-
-          assign(socket,
-            current_week: week,
-            campaign_filter: campaign_filter,
-            campaigns_and_opportunities: fetch_campaigns_and_opportunities(campaign_filter),
-            campaign_task_counts: Delivery.get_total_tasks_and_open_tasks(week)
-          )
-
-        _ ->
-          socket
-      end
+  # Loads the campaigns and opportunities for `campaign_filter`, and the task counts and
+  # backup-rider state for just those campaigns.
+  defp load(socket, campaign_filter) do
+    # Campaigns and opportunities are shown as one list of things to sign up for.
+    items_by_date = fetch_campaigns_and_opportunities(campaign_filter)
+    campaign_ids = for {_date, items} <- items_by_date, %Campaign{id: id} <- items, do: id
 
     socket
-    |> assign(:campaign, nil)
+    |> assign(
+      campaign_filter: campaign_filter,
+      campaigns_and_opportunities: items_by_date,
+      campaign_task_counts: Delivery.task_counts(campaign_ids),
+      backup_campaign_ids: Delivery.backup_campaign_ids(rider_id(socket), campaign_ids)
+    )
+    |> assign_sections()
   end
+
+  # A task or campaign rider changed on one of the campaigns shown: refetch that campaign's
+  # task counts and whether the rider is a backup on it, rather than the whole page.
+  defp refresh_campaign(socket, campaign_id) do
+    %{campaign_task_counts: counts, backup_campaign_ids: backup_ids} = socket.assigns
+
+    counts =
+      counts
+      |> Map.delete(campaign_id)
+      |> Map.merge(Delivery.task_counts([campaign_id]))
+
+    backup_ids =
+      if MapSet.member?(
+           Delivery.backup_campaign_ids(rider_id(socket), [campaign_id]),
+           campaign_id
+         ),
+         do: MapSet.put(backup_ids, campaign_id),
+         else: MapSet.delete(backup_ids, campaign_id)
+
+    socket
+    |> assign(campaign_task_counts: counts, backup_campaign_ids: backup_ids)
+    |> assign_sections()
+  end
+
+  defp rider_id(socket), do: socket.assigns.current_user.rider_id
 
   # The week view shows all seven days, even empty ones; the urgent view only the days with deliveries.
   defp assign_sections(socket) do
-    %{campaigns_and_opportunities: items_by_date, campaign_task_counts: counts} = socket.assigns
+    %{
+      campaigns_and_opportunities: items_by_date,
+      campaign_task_counts: counts,
+      backup_campaign_ids: backup_ids
+    } = socket.assigns
 
     dates =
       if socket.assigns.showing_urgent_campaigns do
@@ -158,14 +157,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
         |> Enum.to_list()
       end
 
-    rider_id = socket.assigns.current_user.rider_id
-
-    campaign_ids =
-      for {_date, items} <- items_by_date, %Campaign{id: id} <- items, do: id
-
-    backup_ids = Delivery.backup_campaign_ids(rider_id, campaign_ids)
-
-    sections = Week.sections(dates, items_by_date, counts, rider_id, backup_ids)
+    sections = Week.sections(dates, items_by_date, counts, rider_id(socket), backup_ids)
     assign(socket, :sections, sections)
   end
 
@@ -203,20 +195,8 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     |> Utils.ordered_group_by(&LocalizedDateTime.to_date(&1.delivery_start))
   end
 
-  # TODO HACK: right now everytime something about a task, or campaign rider
-  # changes (add, edit, delete), we refetch all tasks and campaign riders.
-  # This may eventually become a problem.
-  defp refetch_and_assign_data(socket) do
-    campaign_filter = socket.assigns.campaign_filter
-    week = socket.assigns.current_week
-
-    socket
-    |> assign(:campaign_task_counts, Delivery.get_total_tasks_and_open_tasks(week))
-    |> assign(:campaigns_and_opportunities, fetch_campaigns_and_opportunities(campaign_filter))
-  end
-
-  # Use this to determine if we need to refetch data to update the liveview.
-  # ex: dispatcher changes riders/tasks, or another rider signs up -> refetch.
+  # Whether a delivery event is about a campaign on the page, e.g. a dispatcher changed its
+  # tasks or another rider signed up.
   defp entity_in_campaigns?(socket, entity_campaign_id) do
     socket.assigns.campaigns_and_opportunities
     |> Enum.flat_map(fn {_date, campaigns_and_opportunities} -> campaigns_and_opportunities end)
