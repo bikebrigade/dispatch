@@ -8,6 +8,8 @@ const colors = new RegExp(`(?:^|[^\\w-])(?:(?:${utility})-(?:${palette})-\\d{2,3
 const extensions = new Set([".ex", ".exs", ".heex", ".eex", ".js", ".mjs", ".ts", ".css"]);
 const ignored = new Set(["vendor", "node_modules", ".git"]);
 function filesUnder(file) {
+  const relative = path.relative(process.cwd(), path.resolve(file));
+  if (relative.split(path.sep).some(component => ignored.has(component))) return [];
   if (fs.statSync(file).isDirectory()) {
     return fs.readdirSync(file).filter(name => !ignored.has(name)).sort()
       .flatMap(name => filesUnder(path.join(file, name)));
@@ -20,11 +22,13 @@ const strict = args.includes("--strict");
 const requested = args.filter(arg => arg !== "--strict");
 const files = [...new Set((requested.length ? requested : ["lib", "assets/js", "assets/css"]).flatMap(filesUnder))];
 const findings = [];
+const themeFile = fs.existsSync("assets/css/app.css") ? fs.realpathSync("assets/css/app.css") : null;
 for (const file of files) {
+  const themeDefinitions = themeFile && fs.realpathSync(file) === themeFile;
   let theme = false;
   for (const [index, line] of fs.readFileSync(file, "utf8").split(/\r?\n/).entries()) {
     // Literal colors belong in theme definitions; do not exempt the rest of app.css.
-    if (file === "assets/css/app.css" && /^@plugin "\.\.\/vendor\/daisyui-theme" \{/.test(line)) theme = true;
+    if (themeDefinitions && /^@plugin "\.\.\/vendor\/daisyui-theme" \{/.test(line)) theme = true;
     if (!theme && colors.test(line)) findings.push({ file, line: index + 1, text: line });
     if (theme && /^\}/.test(line)) theme = false;
   }

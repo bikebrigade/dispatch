@@ -50,7 +50,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
     assigns =
       assigns
-      |> assign(:link, Enum.any?([:href, :patch, :navigate], &Map.has_key?(assigns.rest, &1)))
+      |> assign(:link, Enum.any?([:href, :patch, :navigate], &assigns.rest[&1]))
       |> assign(:disabled, disabled)
       |> assign(:classes, [
         "btn",
@@ -253,15 +253,17 @@ defmodule BikeBrigadeWeb.CoreComponents do
       data-show={show("##{@id}")}
       phx-mounted={@autoshow && show("##{@id}")}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
-      class={[
-        "alert alert-soft fixed bottom-4 inset-x-4 z-50 w-auto shadow-lg md:bottom-auto md:inset-x-auto md:top-4 md:right-4 md:w-96",
-        !@autoshow && "hidden",
-        # :info is what we use for confirmations ("Success!"), so it's green
-        @kind == :info && "alert-success",
-        @kind == :warn && "alert-warning",
-        @kind == :error && "alert-error",
-        @class
-      ]}
+      class={
+        [
+          "alert alert-soft fixed bottom-4 inset-x-4 z-50 w-auto shadow-lg md:bottom-auto md:inset-x-auto md:top-4 md:right-4 md:w-96",
+          !@autoshow && "hidden",
+          # :info is what we use for confirmations ("Success!"), so it's green
+          @kind == :info && "alert-success",
+          @kind == :warn && "alert-warning",
+          @kind == :error && "alert-error",
+          @class
+        ]
+      }
       {@rest}
     >
       <div>
@@ -273,7 +275,6 @@ defmodule BikeBrigadeWeb.CoreComponents do
         type="button"
         class="btn btn-ghost btn-sm btn-square"
         aria-label="Close"
-        phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       >
         <Heroicons.x_mark solid class="size-5" />
       </button>
@@ -464,7 +465,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
       |> assign(:id, id)
       |> assign(:rest, Map.delete(assigns.rest, :"aria-describedby"))
       |> assign_new(:checked, fn ->
-        Phoenix.HTML.Form.normalize_value("checkbox", assigns.value)
+        assigns.type == "checkbox" && Phoenix.HTML.Form.normalize_value("checkbox", assigns.value)
       end)
       |> assign(:describedby, if(describedby == "", do: nil, else: describedby))
       |> assign(:control_class, [
@@ -849,7 +850,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
     ~H"""
     <div
       id={@id}
-      phx-mounted={@show && show_modal(@id)}
+      phx-mounted={@show && open_modal(JS.push_focus(to: ":focus"), @id)}
       phx-remove={hide_modal(@id)}
       class="modal hidden"
       role="dialog"
@@ -970,7 +971,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
     ~H"""
     <div
       id={@id}
-      phx-mounted={@show && show_slideover(@id)}
+      phx-mounted={@show && open_slideover(JS.push_focus(to: ":focus"), @id)}
       phx-remove={hide_slideover(@id)}
       class="drawer drawer-end fixed inset-0 z-50 hidden"
       role="dialog"
@@ -991,7 +992,6 @@ defmodule BikeBrigadeWeb.CoreComponents do
           id={"#{@id}-bg"}
           class="drawer-overlay"
           aria-hidden="true"
-          phx-click={hide_slideover(@on_cancel, @id)}
         />
         <.focus_wrap
           id={"#{@id}-container"}
@@ -1112,10 +1112,22 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   ## Examples
 
-      <.table rows={@users}>
+      <.table id="users" rows={@users}>
         <:col :let={user} label="id"><%= user.id %></:col>
         <:col :let={user} label="username"><%= user.username %></:col>
       </.table>
+
+  Stream row IDs come from the stream itself; use `stream_configure/3` to customize them.
+  A `row_id` callback applies only to list rows.
+
+  For selectable streams, pass `row_count` and re-insert each affected record with
+  `stream_insert/3` whenever `checkboxes_selected` changes. The owning LiveView must
+  do this alongside the assign update: a function component cannot re-insert records
+  into its caller's socket, and unchanged stream rows are not sent to the client.
+
+  `row_click` is a pointer convenience. Supply an equivalent named link or button in
+  an `:action` slot for keyboard users. Action cells have no row click binding, so a
+  button there dispatches its event once.
   """
   attr :id, :string, required: true
   attr :rows, :any, required: true
@@ -1166,10 +1178,10 @@ defmodule BikeBrigadeWeb.CoreComponents do
       )
       |> assign(
         :row_id,
-        assigns.row_id ||
-          fn row ->
-            if stream?, do: elem(row, 0), else: "#{assigns.id}-#{table_key(row)}"
-          end
+        if(stream?,
+          do: fn {id, _record} -> id end,
+          else: assigns.row_id || fn row -> "#{assigns.id}-#{table_key(row)}" end
+        )
       )
 
     ~H"""
@@ -1539,9 +1551,12 @@ defmodule BikeBrigadeWeb.CoreComponents do
   end
 
   def show_modal(js \\ %JS{}, id) when is_binary(id) do
+    js |> JS.push_focus() |> open_modal(id)
+  end
+
+  defp open_modal(js, id) do
     js
     |> JS.show(to: "##{id}", display: "grid")
-    |> JS.push_focus()
     |> JS.add_class("modal-open", to: "##{id}")
     |> JS.show(
       to: "##{id}-bg",
@@ -1564,9 +1579,12 @@ defmodule BikeBrigadeWeb.CoreComponents do
   end
 
   def show_slideover(js \\ %JS{}, id) when is_binary(id) do
+    js |> JS.push_focus() |> open_slideover(id)
+  end
+
+  defp open_slideover(js, id) do
     js
     |> JS.show(to: "##{id}", display: "grid")
-    |> JS.push_focus()
     |> JS.add_class("drawer-open", to: "##{id}")
     |> JS.set_attribute({"checked", ""}, to: "##{id}-toggle")
     |> JS.show(to: "##{id}-bg")

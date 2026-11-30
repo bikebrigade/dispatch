@@ -21,6 +21,8 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
      |> assign(:selected, MapSet.new())
      |> assign(:sort_field, :name)
      |> assign(:sort_order, :asc)
+     |> assign(:server_dialog, nil)
+     |> assign(:dialog_cancellations, 0)
      |> assign(:toggle_on, true)
      |> assign(:filter, "all")
      |> assign(:form, blank_form())
@@ -31,6 +33,15 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
   def handle_event("flash", %{"kind" => kind}, socket) do
     kind = String.to_existing_atom(kind)
     {:noreply, put_flash(socket, kind, "This is a #{kind} flash message.")}
+  end
+
+  def handle_event("open_server_dialog", %{"kind" => kind}, socket)
+      when kind in ["modal", "slideover"] do
+    {:noreply, assign(socket, :server_dialog, kind)}
+  end
+
+  def handle_event("close_server_dialog", _, socket) do
+    {:noreply, socket |> assign(:server_dialog, nil) |> update(:dialog_cancellations, &(&1 + 1))}
   end
 
   def handle_event("toggle", _params, socket) do
@@ -383,6 +394,42 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
             Open slide-over
           </.button>
         </div>
+
+        <div class="mt-4 flex flex-wrap gap-2">
+          <.button
+            :for={kind <- ["modal", "slideover"]}
+            id={"gallery-server-#{kind}-open"}
+            type="button"
+            phx-click="open_server_dialog"
+            phx-value-kind={kind}
+            variant="outline"
+          >
+            Mount {kind} from server
+          </.button>
+          <span id="gallery-dialog-cancellations" class="self-center text-sm text-base-content/60">
+            Dialog cancellations: {@dialog_cancellations}
+          </span>
+        </div>
+        <.modal
+          :if={@server_dialog == "modal"}
+          id="gallery-server-modal"
+          show
+          on_cancel={JS.push("close_server_dialog")}
+        >
+          <:title>Server-mounted modal</:title>
+          <p class="py-4">Cancel or press Escape to return focus to the opener.</p>
+          <:cancel>Cancel</:cancel>
+        </.modal>
+        <.slideover
+          :if={@server_dialog == "slideover"}
+          id="gallery-server-slideover"
+          show
+          on_cancel={JS.push("close_server_dialog")}
+        >
+          <:title>Server-mounted slide-over</:title>
+          <p>Cancel, click the backdrop, or press Escape to return focus to the opener.</p>
+          <:cancel>Cancel</:cancel>
+        </.slideover>
 
         <.modal id="gallery-modal" on_confirm={hide_modal("gallery-modal")}>
           <:title>Modal title</:title>
