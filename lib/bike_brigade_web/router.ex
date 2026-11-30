@@ -137,7 +137,6 @@ defmodule BikeBrigadeWeb.Router do
       live "/stats/leaderboard", StatsLive.Leaderboard, :show
       live "/campaigns", CampaignLive.Index, :index
       live "/campaigns/new", CampaignLive.Index, :new
-      live "/campaigns/new2", CampaignLive.New, :new
       live "/campaigns/:id/edit", CampaignLive.Index, :edit
       live "/campaigns/:id/duplicate", CampaignLive.Index, :duplicate
 
