@@ -100,12 +100,14 @@
   </:footer>
 </.table>
 
-<.modal
+<.slideover
   :if={@live_action in [:new, :edit]}
   id="user-modal"
   show
   on_cancel={JS.navigate(~p"/users")}
 >
+  <:title>{@page_title}</:title>
+
   <.live_component
     module={BikeBrigadeWeb.UserLive.FormComponent}
     id={@user.id || :new}
@@ -114,4 +116,6 @@
     user={@user}
     navigate={~p"/users"}
   />
-</.modal>
+  <:confirm form="user-form" type="submit" phx-disable-with="Saving...">Save</:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>

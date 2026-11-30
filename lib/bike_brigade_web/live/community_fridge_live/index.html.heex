@@ -65,12 +65,14 @@
   </.table>
 <% end %>
 
-<.modal
+<.slideover
   :if={@live_action in [:new, :edit]}
   id="community-fridge-modal"
   show
   on_cancel={JS.navigate(~p"/community_fridges")}
 >
+  <:title>{@page_title}</:title>
+
   <.live_component
     module={BikeBrigadeWeb.CommunityFridgeLive.FormComponent}
     id={@community_fridge.id || :new}
@@ -79,4 +81,8 @@
     community_fridge={@community_fridge}
     navigate={~p"/community_fridges"}
   />
-</.modal>
+  <:confirm form="community-fridge-form" type="submit" phx-disable-with="Saving...">
+    Save
+  </:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>

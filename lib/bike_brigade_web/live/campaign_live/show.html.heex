@@ -133,12 +133,14 @@
   </div>
 </div>
 
-<.modal
+<.slideover
   :if={@live_action == :edit}
   id="campaign-modal"
   show
   on_cancel={JS.navigate(~p"/campaigns/#{@campaign}")}
 >
+  <:title>{@page_title}</:title>
+
   <.live_component
     module={BikeBrigadeWeb.CampaignLive.FormComponent}
     id={@campaign.id}
@@ -147,7 +149,9 @@
     campaign={@campaign}
     navigate={~p"/campaigns/#{@campaign}"}
   />
-</.modal>
+  <:confirm form="campaign-form" type="submit" phx-disable-with="Saving...">Save</:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>
 
 <.modal
   :if={@live_action in [:add_rider, :edit_rider]}
@@ -166,12 +170,14 @@
   />
 </.modal>
 
-<.modal
+<.slideover
   :if={@live_action == :new_task}
   id="campaign-modal"
   show
   on_cancel={JS.navigate(~p"/campaigns/#{@campaign}")}
 >
+  <:title>{@page_title}</:title>
+
   <.live_component
     module={BikeBrigadeWeb.CampaignLive.TaskFormComponent}
     id={@campaign.id}
@@ -181,14 +187,25 @@
     task={@form_task}
     navigate={~p"/campaigns/#{@campaign}"}
   />
-</.modal>
+  <:confirm
+    :if={@campaign.program.items != []}
+    form="task_form"
+    type="submit"
+    phx-disable-with="Saving..."
+  >
+    Save
+  </:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>
 
-<.modal
+<.slideover
   :if={@live_action == :edit_task}
   id="campaign-modal"
   show
   on_cancel={JS.navigate(~p"/campaigns/#{@campaign}")}
 >
+  <:title>{@page_title}</:title>
+
   <.live_component
     module={BikeBrigadeWeb.CampaignLive.TaskFormComponent}
     id={@campaign.id}
@@ -198,7 +215,16 @@
     task={@form_task}
     navigate={~p"/campaigns/#{@campaign}"}
   />
-</.modal>
+  <:confirm
+    :if={@campaign.program.items != []}
+    form="task_form"
+    type="submit"
+    phx-disable-with="Saving..."
+  >
+    Save
+  </:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>
 
 <.modal
   :if={@live_action == :bulk_message}

@@ -74,13 +74,14 @@
   <:cancel>Cancel</:cancel>
 </.slideover>
 
-<.modal
+<.slideover
   :if={@live_action == :new_campaign}
   id="program-modal"
   show
   on_cancel={JS.navigate(~p"/programs/#{@program}")}
 >
   <:title>New Campaign</:title>
+
   <.live_component
     module={BikeBrigadeWeb.CampaignLive.FormComponent}
     id={:new}
@@ -89,4 +90,6 @@
     campaign={@campaign}
     navigate={~p"/programs/#{@program}"}
   />
-</.modal>
+  <:confirm form="campaign-form" type="submit" phx-disable-with="Saving...">Save</:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>

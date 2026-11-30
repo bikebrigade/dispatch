@@ -1,9 +1,11 @@
-<.modal
+<.slideover
   :if={@live_action in [:new, :edit]}
   id="campaign-modal"
   show
   on_cancel={JS.navigate(~p"/campaigns?current_week=#{@current_week}")}
 >
+  <:title>{@page_title}</:title>
+
   <.live_component
     module={BikeBrigadeWeb.CampaignLive.FormComponent}
     id={@campaign.id || :new}
@@ -12,7 +14,9 @@
     campaign={@campaign}
     navigate={~p"/campaigns?current_week=#{@current_week}"}
   />
-</.modal>
+  <:confirm form="campaign-form" type="submit" phx-disable-with="Saving...">Save</:confirm>
+  <:cancel>Cancel</:cancel>
+</.slideover>
 
 <.modal
   :if={@live_action == :duplicate}

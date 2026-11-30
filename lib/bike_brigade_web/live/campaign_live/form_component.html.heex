@@ -2,16 +2,15 @@
   <.flash kind={:info} title="Success!" flash={@flash} />
   <.flash kind={:warn} title="Warning!" flash={@flash} />
   <.flash kind={:error} title="Error!" flash={@flash} />
-  <.header>{@title}</.header>
   <.simple_form
     :let={f}
     for={@changeset}
-    id="user-form"
+    id="campaign-form"
     phx-target={@myself}
     phx-change="validate"
     phx-submit="save"
   >
-    <div class="flex flex-col space-x-0 space-y-2 md:space-y-0 md:space-x-2 md:flex-row">
+    <div class="flex flex-col gap-2 md:flex-row">
       <.input type="date" field={f[:delivery_date]} label="Delivery Date" />
       <.input type="time" field={f[:start_time]} label="Start" />
       <.input type="time" field={f[:end_time]} label="End" />
@@ -44,9 +43,5 @@
       options={["Not Foodshare": :non_foodshare, Foodshare: :foodshare]}
       label="Program"
     />
-
-    <:actions>
-      <.button type="submit" phx-disable-with="Saving...">Save</.button>
-    </:actions>
   </.simple_form>
 </div>

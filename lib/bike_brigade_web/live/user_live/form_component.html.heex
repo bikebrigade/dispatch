@@ -2,7 +2,6 @@
   <.flash kind={:info} title="Success!" flash={@flash} />
   <.flash kind={:warn} title="Warning!" flash={@flash} />
   <.flash kind={:error} title="Error!" flash={@flash} />
-  <.header>{@title}</.header>
   <.simple_form
     :let={f}
     for={@changeset}
@@ -44,7 +43,7 @@
           type="button"
           phx-click="clear_signature"
           phx-target={@myself}
-          class="absolute right-2 top-8 text-gray-400 hover:text-gray-600"
+          class="absolute right-2 top-8 text-base-content/40 hover:text-base-content/70"
           aria-label="Clear signature"
         >
           <Heroicons.x_mark mini class="mt-0.5  w-5 h-5" />
@@ -54,10 +53,10 @@
 
     <div>
       <div>
-        <h3 class="text-lg font-medium leading-6 text-gray-900">
+        <h3 class="text-lg font-medium leading-6">
           Flags
         </h3>
-        <p class="mt-1 text-sm text-gray-500">
+        <p class="mt-1 text-sm text-base-content/60">
           Opt the user into various features
         </p>
       </div>
@@ -73,9 +72,5 @@
         </div>
       </.inputs_for>
     </div>
-
-    <:actions>
-      <.button type="submit" phx-disable-with="Saving...">Save</.button>
-    </:actions>
   </.simple_form>
 </div>
