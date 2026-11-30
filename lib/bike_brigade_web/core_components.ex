@@ -1028,7 +1028,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
           </div>
           <div
             :if={@confirm != [] or @cancel != [] or @extra_actions != []}
-            class="flex flex-wrap items-center justify-end gap-3 border-t border-base-300 px-4 py-5 sm:px-6"
+            class="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t border-base-300 bg-base-100 px-4 py-5 sm:px-6"
           >
             <div :if={@extra_actions != []} class="mr-auto">{render_slot(@extra_actions)}</div>
             <.button

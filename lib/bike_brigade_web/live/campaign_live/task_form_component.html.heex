@@ -2,8 +2,6 @@
   <.flash kind={:info} title="Success!" flash={@flash} />
   <.flash kind={:warn} title="Warning!" flash={@flash} />
   <.flash kind={:error} title="Error!" flash={@flash} />
-  <.header>{@title}</.header>
-
   <%= if @campaign.program.items == [] do %>
     <div class="mt-2">
       You'll have to set up the kinds of items that we delivery for {@campaign.program.name} (Meals, Foodshare Boxes, etc) before you can add a task.
@@ -42,7 +40,7 @@
           </:subtitle>
         </.header>
         <.inputs_for :let={g} field={f[:task_items]}>
-          <div class="flex items-center mt-1 space-x-2">
+          <div class="flex items-center gap-2 mt-1">
             <div class="w-16"><.input type="number" field={g[:count]} /></div>
             <.input
               type="select"
@@ -78,10 +76,6 @@
         field={f[:signup_notes]}
         label="Signup Notes (shown on rider signup - No personal information in this notes, please!)"
       />
-
-      <:actions>
-        <.button type="submit" phx-disable-with="Saving...">Save</.button>
-      </:actions>
     </.simple_form>
   <% end %>
 </div>
