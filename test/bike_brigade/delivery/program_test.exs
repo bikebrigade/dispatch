@@ -1,0 +1,43 @@
+defmodule BikeBrigade.Delivery.ProgramTest do
+  use ExUnit.Case, async: true
+
+  alias BikeBrigade.Delivery.Program
+
+  doctest Program, import: true
+
+  describe "short_code/1" do
+    test "uses the short name when one is set" do
+      assert Program.short_code(%Program{name: "Fort York Foodbank", short_code: "FY"}) == "FY"
+    end
+
+    test "falls back to initials from the name" do
+      assert Program.short_code(%Program{name: "Fort York Foodbank", short_code: nil}) == "FYF"
+      assert Program.short_code(%Program{name: "Bike Pirates", short_code: ""}) == "BP"
+    end
+  end
+
+  describe "changeset/2 short_code" do
+    @base %{name: "Fort York Foodbank", start_date: ~D[2026-01-01]}
+
+    test "trims and upcases it" do
+      changeset = Program.changeset(%Program{}, Map.put(@base, :short_code, " fy "))
+      assert Ecto.Changeset.get_change(changeset, :short_code) == "FY"
+    end
+
+    test "stores blank as nil" do
+      changeset = Program.changeset(%Program{short_code: "FY"}, Map.put(@base, :short_code, "  "))
+      assert changeset.valid?
+      assert Ecto.Changeset.get_field(changeset, :short_code) == nil
+    end
+
+    test "allows at most 5 characters" do
+      changeset = Program.changeset(%Program{}, Map.put(@base, :short_code, "TOOLONG"))
+      refute changeset.valid?
+      assert %{short_code: [_]} = errors_on(changeset)
+    end
+  end
+
+  defp errors_on(changeset) do
+    Ecto.Changeset.traverse_errors(changeset, fn {msg, _opts} -> msg end)
+  end
+end

@@ -14,6 +14,14 @@
       <div class="space-y-4">
         <.input type="text" field={f[:name]} label="Name" placeholder="Program name" />
         <.input
+          type="text"
+          field={f[:short_code]}
+          label="Short code"
+          placeholder="e.g. FYFB"
+          maxlength="5"
+          help_text="Up to 5 letters, shown on the delivery sign-up map. Leave blank to use the program's initials."
+        />
+        <.input
           type="textarea"
           field={f[:campaign_blurb]}
           label="Campaign Blurb (please keep generic to be used on ongoing basis - 2 sentences)"
