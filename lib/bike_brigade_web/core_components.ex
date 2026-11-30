@@ -1005,6 +1005,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
       id={@id}
       phx-mounted={@show && open_slideover(JS.push_focus(to: ":focus"), @id)}
       phx-remove={hide_slideover(@id)}
+      phx-hook="SlideoverFocus"
       class="drawer drawer-end fixed inset-0 z-50 hidden"
       role="dialog"
       aria-modal="true"
@@ -1031,7 +1032,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
           phx-key="escape"
           phx-click-away={hide_slideover(@on_cancel, @id)}
           class={[
-            "relative flex h-full w-[calc(100vw-2rem)] flex-col overflow-y-auto bg-base-100 shadow-xl",
+            "relative flex h-full w-[calc(100vw-2rem)] flex-col overflow-y-auto bg-base-100 shadow-xl focus:outline-none",
             if(@wide, do: "max-w-4xl", else: "max-w-2xl")
           ]}
         >
@@ -1698,7 +1699,8 @@ defmodule BikeBrigadeWeb.CoreComponents do
         "translate-x-0"
       }
     )
-    |> JS.focus_first(to: "##{id}-body")
+
+    # The first field is focused by the SlideoverFocus hook once the panel is visible
   end
 
   def hide_slideover(js \\ %JS{}, id) do

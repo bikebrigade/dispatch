@@ -472,15 +472,15 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
     <dialog
       id="suggestion-list"
       open={@open}
-      class="absolute z-10 w-full xl:w-[130%] p-2 mt-0 overflow-y-auto bg-white border rounded-sm shadow-xl top-100 max-h-fit"
+      class="absolute z-10 w-full xl:w-[130%] p-2 mt-0 overflow-y-auto bg-base-100 border border-base-300 rounded-box shadow-xl top-100 max-h-fit"
       phx-window-keydown="clear_search"
       phx-key="escape"
     >
-      <p class="text-sm text-gray-500">Press Tab to cycle suggestions</p>
+      <p class="text-sm text-base-content/60">Press Tab to cycle suggestions</p>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-1">
         <div>
           <%= if @suggestions.name do %>
-            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-gray-500 uppercase">
+            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-base-content/60 uppercase">
               Name
             </h3>
             <div class="flex flex-col my-2">
@@ -488,7 +488,7 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
             </div>
           <% end %>
           <%= if @suggestions.phone do %>
-            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-gray-500 uppercase">
+            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-base-content/60 uppercase">
               Phone
             </h3>
             <div class="flex flex-col my-2">
@@ -496,7 +496,7 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
             </div>
           <% end %>
           <%= if @suggestions.tags != [] do %>
-            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-gray-500 uppercase">
+            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-base-content/60 uppercase">
               Tag
             </h3>
             <div class="flex flex-col my-2">
@@ -506,7 +506,7 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
             </div>
           <% end %>
           <%= if @suggestions.programs != [] do %>
-            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-gray-500 uppercase">
+            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-base-content/60 uppercase">
               Program
             </h3>
             <div class="flex flex-col my-2">
@@ -516,7 +516,7 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
             </div>
           <% end %>
           <%= if @suggestions.signed_up != [] do %>
-            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-gray-500 uppercase">
+            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-base-content/60 uppercase">
               Signed Up
             </h3>
             <div :for={period <- @suggestions.signed_up} class="flex flex-col my-2">
@@ -526,7 +526,7 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
         </div>
         <div>
           <%= if @suggestions.capacity != [] do %>
-            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-gray-500 uppercase">
+            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-base-content/60 uppercase">
               Capacity
             </h3>
             <div class="flex flex-col my-2">
@@ -536,7 +536,7 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
             </div>
           <% end %>
           <%= if @suggestions.active != [] do %>
-            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-gray-500 uppercase">
+            <h3 class="my-1 text-xs font-medium tracking-wider text-left text-base-content/60 uppercase">
               Last Active
             </h3>
             <div class="flex flex-col my-2">
@@ -553,11 +553,11 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
 
   defp suggestion(assigns) do
     ~H"""
-    <div id={dom_id(@filter)} class="px-1 py-0.5 rounded-md focus-within:bg-gray-100">
+    <div id={dom_id(@filter)} class="px-1 py-0.5 rounded-md focus-within:bg-base-200">
       <button
         type="button"
         phx-click={add_filter(@filter)}
-        class="block ml-1 transition duration-150 ease-in-out w-fit hover:bg-gray-50 focus:outline-hidden focus:bg-gray-50"
+        class="block ml-1 transition duration-150 ease-in-out w-fit hover:bg-base-200 focus:outline-hidden focus:bg-base-200"
         tabindex="1"
         phx-focus={JS.push("choose", value: %{"choose" => @filter})}
       >
@@ -650,13 +650,13 @@ defmodule BikeBrigadeWeb.RiderLive.Index do
 
   defp color(type) do
     case type do
-      :name -> "text-emerald-800 bg-emerald-100"
-      :tag -> "text-indigo-800 bg-indigo-100"
-      :program -> "text-indigo-800 bg-indigo-100"
-      :active -> "text-amber-900 bg-amber-100"
-      :capacity -> "text-rose-900 bg-rose-100"
-      :phone -> "text-cyan-900 bg-cyan-100"
-      :signed_up -> "text-blue-900 bg-blue-100"
+      :name -> "text-success bg-success/15"
+      :tag -> "text-secondary-content bg-secondary"
+      :program -> "text-secondary-content bg-secondary"
+      :active -> "text-base-content bg-warning/25"
+      :capacity -> "text-error bg-error/10"
+      :phone -> "text-info bg-info/10"
+      :signed_up -> "text-primary bg-primary/10"
     end
   end
 

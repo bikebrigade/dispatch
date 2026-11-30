@@ -222,18 +222,6 @@
 }
 
 @layer components {
-  /* Focused fields use the brand color; error fields keep their own. */
-  .input:not(.input-error):is(:focus, :focus-within),
-  .select:not(.select-error):is(:focus, :focus-within),
-  .textarea:not(.textarea-error):focus {
-    --input-color: var(--color-primary);
-  }
-
-  /* Orange on a pale tint is too faint; darken warning text for the light variants. */
-  .alert-warning:is(.alert-soft, .alert-outline, .alert-dash) {
-    color: color-mix(in oklab, var(--color-warning) 45%, var(--color-base-content));
-  }
-
   /*
     An open modal box keeps translate/scale set, which makes it the containing block for
     fixed children, so a form's flash would render inside the box. `none` keeps the toast
@@ -247,6 +235,22 @@
 }
 
 @layer utilities {
+  /*
+    These two override daisyUI rules that are emitted in the utilities layer, so they
+    have to live here too; their higher specificity then wins.
+  */
+  /* Focused fields use the brand color; error fields keep their own. */
+  .input:not(.input-error):is(:focus, :focus-within),
+  .select:not(.select-error):is(:focus, :focus-within),
+  .textarea:not(.textarea-error):focus {
+    --input-color: var(--color-primary);
+  }
+
+  /* Orange on a pale tint is too faint; darken warning text for the light variants. */
+  .alert-warning:is(.alert-soft, .alert-outline, .alert-dash) {
+    color: color-mix(in oklab, var(--color-warning) 45%, var(--color-base-content));
+  }
+
   /* iOS Safari zooms the page when a focused field is under 16px. */
   @media (width < 48rem) {
     .input,
