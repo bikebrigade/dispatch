@@ -43,14 +43,22 @@ defmodule BikeBrigadeWeb.CoreComponents do
   slot :inner_block, required: true
 
   def button(assigns) do
-    variant =
-      if assigns.variant, do: to_string(assigns.variant), else: button_color(assigns.color)
+    link = Enum.any?([:href, :patch, :navigate], &assigns.rest[&1])
+    # A :disabled link (e.g. "Completed" on a past campaign) still navigates, styled as muted
+    disabled_link = link && assigns.color == :disabled && !assigns.variant
 
-    disabled = assigns.rest[:disabled] || assigns.color == :disabled
+    variant =
+      cond do
+        assigns.variant -> to_string(assigns.variant)
+        disabled_link -> "soft"
+        true -> button_color(assigns.color)
+      end
+
+    disabled = assigns.rest[:disabled] || (assigns.color == :disabled && !disabled_link)
 
     assigns =
       assigns
-      |> assign(:link, Enum.any?([:href, :patch, :navigate], &assigns.rest[&1]))
+      |> assign(:link, link)
       |> assign(:disabled, disabled)
       |> assign(:classes, [
         "btn",
@@ -92,10 +100,10 @@ defmodule BikeBrigadeWeb.CoreComponents do
     case color do
       :primary -> "primary"
       :secondary -> "secondary"
-      :white -> "outline"
+      :white -> "soft"
       :green -> "success"
       :red -> "error"
-      :lightred -> "error-soft"
+      :lightred -> "error-outline"
       :clear -> "ghost"
       :black -> "neutral"
       :disabled -> "neutral"
@@ -115,6 +123,8 @@ defmodule BikeBrigadeWeb.CoreComponents do
       "outline" -> "btn-outline"
       "ghost" -> "btn-ghost"
       "link" -> "btn-link"
+      "soft" -> "btn-soft"
+      "error-outline" -> "btn-error btn-outline"
       "error-soft" -> "btn-error btn-soft"
     end
   end
@@ -179,7 +189,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
   def date(%{rest: rest} = assigns) when is_clickable(rest) do
     ~H"""
     <.link
-      class={"inline-flex border border-base-300 rounded-sm hover:bg-primary/10 #{@class}"}
+      class={"inline-flex border border-base-content/20 rounded-sm hover:bg-primary/10 #{@class}"}
       {@rest}
     >
       <.date_inner date={@date} />
@@ -189,7 +199,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   def date(assigns) do
     ~H"""
-    <div class={"inline-flex border border-base-300 rounded-sm #{@class}"} {@rest}>
+    <div class={"inline-flex border border-base-content/20 rounded-sm #{@class}"} {@rest}>
       <.date_inner date={@date} />
     </div>
     """
@@ -266,6 +276,19 @@ defmodule BikeBrigadeWeb.CoreComponents do
       }
       {@rest}
     >
+      <Heroicons.check_circle :if={@kind == :info} solid class="size-5 shrink-0" aria-hidden="true" />
+      <Heroicons.exclamation_triangle
+        :if={@kind == :warn}
+        solid
+        class="size-5 shrink-0"
+        aria-hidden="true"
+      />
+      <Heroicons.exclamation_circle
+        :if={@kind == :error}
+        solid
+        class="size-5 shrink-0"
+        aria-hidden="true"
+      />
       <div>
         <p :if={@title} class="font-semibold">{@title}</p>
         <p class="text-sm">{msg}</p>
@@ -288,7 +311,11 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   def flash_group(assigns) do
     ~H"""
-    <div id={@id} class="toast toast-top toast-end z-50 max-w-full" aria-live="polite">
+    <div
+      id={@id}
+      class="toast toast-bottom max-md:inset-x-4 max-md:w-auto md:toast-top md:toast-end z-50"
+      aria-live="polite"
+    >
       <.flash
         :for={{kind, title} <- [info: "Success!", warn: "Warning!", error: "Error!"]}
         id={"#{@id}-#{kind}"}
@@ -481,7 +508,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
       <legend :if={@label && @type != "checkbox"} class="fieldset-legend pb-1">
         <label for={@id}>{@label}</label>
       </legend>
-      <label :if={@type == "checkbox"} class="label cursor-pointer text-base-content">
+      <label :if={@type == "checkbox"} class="label cursor-pointer gap-2 text-sm text-base-content">
         <input type="hidden" name={@name} value="false" {Map.take(@rest, [:disabled, :form])} />
         <input
           type="checkbox"
@@ -532,7 +559,11 @@ defmodule BikeBrigadeWeb.CoreComponents do
         class={@control_class}
         {@rest}
       />
-      <p :if={@help_text} id={@id && "#{@id}-help"} class="text-sm text-base-content/60">
+      <p
+        :if={@help_text}
+        id={@id && "#{@id}-help"}
+        class={["text-sm text-base-content/60", @type == "checkbox" && "pl-7"]}
+      >
         {@help_text}
       </p>
       <div :if={@errors != []} id={@id && "#{@id}-errors"}>
@@ -545,12 +576,13 @@ defmodule BikeBrigadeWeb.CoreComponents do
   defp input_value("time", %Time{} = value), do: value |> Time.to_string() |> String.slice(0, 5)
   defp input_value(type, value), do: Phoenix.HTML.Form.normalize_value(type, value)
 
-  defp input_class("checkbox"), do: "checkbox checkbox-primary"
-  defp input_class("radio"), do: "radio radio-primary"
+  defp input_class("checkbox"), do: "checkbox checkbox-sm checkbox-primary"
+  defp input_class("radio"), do: "radio radio-sm radio-primary"
   defp input_class("select"), do: "select w-full"
   defp input_class("textarea"), do: "textarea min-h-24 w-full"
   defp input_class("file"), do: "file-input w-full"
   defp input_class("range"), do: "range range-primary w-full"
+  defp input_class("time"), do: "input w-full min-w-36"
   defp input_class(_), do: "input w-full"
 
   defp input_error_class("checkbox"), do: "checkbox-error"
@@ -639,7 +671,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
             value={Phoenix.HTML.html_escape(radio[:value])}
             checked={input_equals?(@value, radio[:value])}
             aria-invalid={@errors != [] && "true"}
-            class={["radio radio-primary", @errors != [] && "radio-error"]}
+            class={["radio radio-sm radio-primary", @errors != [] && "radio-error"]}
             {@rest}
           />
           {radio[:label]}
@@ -734,7 +766,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
   def label(assigns) do
     ~H"""
-    <label for={@for} class="label text-base-content">
+    <label for={@for} class="fieldset-legend pb-1 text-xs text-base-content">
       {render_slot(@inner_block)}
     </label>
     """
@@ -875,7 +907,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
         >
           <Heroicons.x_mark solid class="size-5" />
         </button>
-        <div id={"#{@id}-content"} tabindex="-1">
+        <div id={"#{@id}-content"} tabindex="-1" class="[&_header_h1]:pr-10">
           <header :if={@title != []} class="pr-8">
             <h2 id={"#{@id}-title"} class="text-lg font-semibold">{render_slot(@title)}</h2>
             <p
@@ -1024,7 +1056,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
                 <Heroicons.x_mark mini class="size-6" />
               </button>
             </div>
-            <div class="p-4 sm:p-6">{render_slot(@inner_block)}</div>
+            <div id={"#{@id}-body"} class="p-4 sm:p-6">{render_slot(@inner_block)}</div>
           </div>
           <div
             :if={@confirm != [] or @cancel != [] or @extra_actions != []}
@@ -1190,7 +1222,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
         <div class="inline-block min-w-full py-2 align-middle md:px-6 lg:px-8">
           <div class="relative overflow-hidden shadow-sm ring-1 ring-base-content/10 md:rounded-lg">
             <div
-              :if={@num_checked > 0}
+              :if={@num_checked > 0 && @bulk_action != []}
               class="flex flex-wrap items-center gap-3 bg-base-200 px-4 py-3"
               role="toolbar"
               aria-label="Bulk actions"
@@ -1563,7 +1595,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
       transition: {"transition-all transform ease-out duration-300", "opacity-0", "opacity-100"}
     )
     |> show("##{id}-container")
-    |> JS.focus_first(to: "##{id}-container")
+    |> JS.focus_first(to: "##{id}-content")
   end
 
   def hide_modal(js \\ %JS{}, id) do
@@ -1598,7 +1630,7 @@ defmodule BikeBrigadeWeb.CoreComponents do
         "translate-x-0"
       }
     )
-    |> JS.focus_first(to: "##{id}-container")
+    |> JS.focus_first(to: "##{id}-body")
   end
 
   def hide_slideover(js \\ %JS{}, id) do
