@@ -241,6 +241,102 @@ defmodule BikeBrigadeWeb.CoreComponentsTest do
     assert Floki.find(html, "tr#custom-1") != []
   end
 
+  describe "phone card layout" do
+    setup do
+      assigns = %{selected: MapSet.new([2])}
+
+      html =
+        rendered_to_string(~H"""
+        <.table
+          id="cards"
+          rows={[%{id: 1, name: "Ada", role: "Rider"}, %{id: 2, name: "Grace", role: "Dispatcher"}]}
+          checkboxes="card-selection"
+          checkboxes_selected={@selected}
+          sort_click={Phoenix.LiveView.JS.push("sort")}
+          sort_field={:name}
+          sort_order={:asc}
+        >
+          <:col :let={row} label="Name" sortable_field={:name} default_order={:asc}>
+            {row.name}
+          </:col>
+          <:col :let={row} label="Role" show_at={:large}>{row.role}</:col>
+          <:action :let={row}>
+            <.link navigate={"/people/#{row.id}/edit"}>Edit</.link>
+          </:action>
+        </.table>
+        """)
+        |> Floki.parse_fragment!()
+
+      %{html: html}
+    end
+
+    test "rows become cards below sm, with labels for every column but the title", %{html: html} do
+      [row] = Floki.find(html, "tr#cards-1")
+      assert row |> Floki.attribute("class") |> hd() =~ "max-sm:flex"
+
+      labels =
+        row
+        |> Floki.find("td > span[class*='max-sm:block']")
+        |> Enum.map(&String.trim(Floki.text(&1)))
+
+      assert labels == ["Role"]
+      # show_at columns are hidden in the table but shown in the card
+      [role_cell] = Floki.find(row, "td[class*='lg:table-cell']")
+      assert role_cell |> Floki.attribute("class") |> hd() =~ "max-sm:flex"
+      assert Floki.text(role_cell) =~ "Rider"
+    end
+
+    test "actions stay in the card", %{html: html} do
+      assert Floki.find(html, "tr#cards-1 td:last-child a[href='/people/1/edit']") != []
+      assert Floki.find(html, "tr#cards-2 td:last-child a[href='/people/2/edit']") != []
+    end
+
+    test "checkboxes, select all and sorting are reachable above the cards", %{html: html} do
+      assert Floki.find(
+               html,
+               "thead label input#card-selection_all[phx-hook=CheckboxAll][data-num-checked='1']"
+             ) != []
+
+      assert Floki.find(html, "tr#cards-2 input#card-selection_2[form=card-selection][checked]") !=
+               []
+
+      assert Floki.find(html, "tr#cards-2[class*='max-sm:border-primary']") != []
+      assert Floki.find(html, "tr#cards-1 input#card-selection_1:not([checked])") != []
+
+      [sort_th] = Floki.find(html, "thead th[aria-sort=ascending]")
+      assert sort_th |> Floki.attribute("class") |> hd() =~ "max-sm:flex"
+      assert Floki.find(sort_th, "[data-test-id=sort_name][phx-value-order=desc]") != []
+      # non-sortable headers are hidden on phones
+      role_th = Floki.find(html, "thead th:not([aria-sort])") |> Enum.at(1)
+      assert role_th |> Floki.attribute("class") |> hd() =~ "max-sm:hidden"
+    end
+
+    test "tables without checkboxes or sorting hide the header on phones" do
+      assigns = %{}
+
+      html =
+        rendered_to_string(~H"""
+        <.table id="plain" rows={[%{id: 1, name: "Ada"}]}>
+          <:col :let={row} label="Name">{row.name}</:col>
+        </.table>
+        """)
+        |> Floki.parse_fragment!()
+
+      assert Floki.find(html, "#plain thead[class*='max-sm:hidden']") != []
+    end
+  end
+
+  test "stream cards keep their stream ids and phone layout", %{conn: conn} do
+    {:ok, view, _} = live_isolated(conn, StreamView)
+
+    assert has_element?(
+             view,
+             "#people-rows[phx-update=stream] > tr#person-1[class*='max-sm:flex']"
+           )
+
+    assert has_element?(view, "#person-2 td:last-child button", "Select Grace")
+  end
+
   test "selectable streams refresh affected rows together with the selection assign", %{
     conn: conn
   } do

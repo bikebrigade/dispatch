@@ -65,6 +65,19 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
   end
 
   # The table names its checkboxes after the `checkboxes` form id
+  def handle_event(
+        "select",
+        %{"_target" => ["gallery-rows", "all"], "gallery-rows" => rows},
+        socket
+      ) do
+    selected =
+      if rows["all"] == "true",
+        do: MapSet.new(socket.assigns.rows, & &1.id),
+        else: MapSet.new()
+
+    {:noreply, assign(socket, :selected, selected)}
+  end
+
   def handle_event("select", %{"gallery-rows" => rows}, socket) do
     selected =
       for {id, "true"} <- rows, id != "all", into: MapSet.new(), do: String.to_integer(id)
@@ -342,7 +355,7 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
         <.header small class="mt-6">Small header</.header>
       </.section>
 
-      <.section title="Table: checkboxes, sorting, actions, stacked columns">
+      <.section title="Table: checkboxes, sorting, actions, stacked columns, cards on phones">
         <form id="gallery-rows" phx-change="select"></form>
         <.table
           id="gallery-table"

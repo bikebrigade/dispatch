@@ -1125,6 +1125,13 @@ defmodule BikeBrigadeWeb.CoreComponents do
   do this alongside the assign update: a function component cannot re-insert records
   into its caller's socket, and unchanged stream rows are not sent to the client.
 
+  Below the `sm` breakpoint (640px) each row renders as a card: the first column is
+  the card title, the other columns are label/value pairs using each `:col`'s `label`
+  (`show_at`/`unstack_at` are ignored, so every column shows), and actions sit in a
+  row at the bottom. The header turns into a bar with "Select all" and a chip for each
+  sortable column. It is the same markup restyled with `max-sm:` utilities, so
+  streams, checkboxes and `row_click` work unchanged.
+
   `row_click` is a pointer convenience. Supply an equivalent named link or button in
   an `:action` slot for keyboard users. Action cells have no row click binding, so a
   button there dispatches its event once.
@@ -1183,15 +1190,20 @@ defmodule BikeBrigadeWeb.CoreComponents do
           else: assigns.row_id || fn row -> "#{assigns.id}-#{table_key(row)}" end
         )
       )
+      |> assign(:first_sortable, Enum.find_index(assigns.col, & &1[:sortable_field]))
+      |> assign(
+        :phone_header?,
+        !!assigns.checkboxes or Enum.any?(assigns.col, & &1[:sortable_field])
+      )
 
     ~H"""
     <div id={@id} class="flex flex-col mt-8">
-      <div class="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
-        <div class="inline-block min-w-full py-2 align-middle md:px-6 lg:px-8">
-          <div class="relative overflow-hidden shadow-sm ring-1 ring-base-content/10 md:rounded-lg">
+      <div class="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8 max-sm:mx-0 max-sm:overflow-x-visible">
+        <div class="inline-block min-w-full py-2 align-middle md:px-6 lg:px-8 max-sm:block">
+          <div class="relative overflow-hidden shadow-sm ring-1 ring-base-content/10 md:rounded-lg max-sm:overflow-visible max-sm:shadow-none max-sm:ring-0">
             <div
               :if={@num_checked > 0}
-              class="flex flex-wrap items-center gap-3 bg-base-200 px-4 py-3"
+              class="flex flex-wrap items-center gap-3 bg-base-200 px-4 py-3 max-sm:mb-3 max-sm:rounded-box"
               role="toolbar"
               aria-label="Bulk actions"
             >
@@ -1199,28 +1211,43 @@ defmodule BikeBrigadeWeb.CoreComponents do
                 {render_slot(bulk_action)}
               </span>
             </div>
-            <table class="table w-full">
-              <thead class="bg-base-200">
-                <tr>
-                  <th :if={@checkboxes} scope="col" class="relative w-12 px-4 sm:w-16 sm:px-8">
+            <table class="table w-full max-sm:block">
+              <thead class={[
+                "bg-base-200",
+                if(@phone_header?, do: "max-sm:block max-sm:bg-transparent", else: "max-sm:hidden")
+              ]}>
+                <tr class="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:border-0 max-sm:pb-3 max-sm:*:border-0">
+                  <th
+                    :if={@checkboxes}
+                    scope="col"
+                    class="relative w-12 px-4 sm:w-16 sm:px-8 max-sm:basis-full max-sm:p-0"
+                  >
                     <input
                       type="hidden"
                       name={Phoenix.HTML.Form.input_name(@checkboxes, "all")}
                       value="false"
                       form={@checkboxes}
                     />
-                    <input
-                      type="checkbox"
-                      id={Phoenix.HTML.Form.input_id(@checkboxes, "all")}
-                      name={Phoenix.HTML.Form.input_name(@checkboxes, "all")}
-                      value="true"
-                      form={@checkboxes}
-                      phx-hook="CheckboxAll"
-                      data-num-checked={@num_checked}
-                      data-num-rows={@num_rows}
-                      aria-label="Select all rows"
-                      class="checkbox checkbox-primary checkbox-sm"
-                    />
+                    <label class="contents">
+                      <input
+                        type="checkbox"
+                        id={Phoenix.HTML.Form.input_id(@checkboxes, "all")}
+                        name={Phoenix.HTML.Form.input_name(@checkboxes, "all")}
+                        value="true"
+                        form={@checkboxes}
+                        phx-hook="CheckboxAll"
+                        data-num-checked={@num_checked}
+                        data-num-rows={@num_rows}
+                        aria-label="Select all rows"
+                        class="checkbox checkbox-primary checkbox-sm"
+                      />
+                      <span
+                        class="hidden pl-2 text-sm font-medium text-base-content max-sm:inline"
+                        aria-hidden="true"
+                      >
+                        Select all
+                      </span>
+                    </label>
                   </th>
                   <th
                     :for={{col, i} <- Enum.with_index(@col)}
@@ -1235,10 +1262,21 @@ defmodule BikeBrigadeWeb.CoreComponents do
                       if(col[:show_at], do: "hidden " <> table_cell_at_size(col[:show_at])),
                       if(col[:unstack_at],
                         do: "hidden " <> table_cell_at_size(col[:unstack_at])
+                      ),
+                      if(col[:sortable_field],
+                        do: "max-sm:flex max-sm:items-center max-sm:gap-2 max-sm:p-0",
+                        else: "max-sm:hidden"
                       )
                     ]}
                   >
-                    <div class="inline-flex items-center gap-1">
+                    <span
+                      :if={i == @first_sortable}
+                      class="hidden text-xs font-medium text-base-content/60 max-sm:inline"
+                      aria-hidden="true"
+                    >
+                      Sort
+                    </span>
+                    <div class="inline-flex items-center gap-1 max-sm:rounded-field max-sm:border max-sm:border-base-300 max-sm:bg-base-100 max-sm:py-0.5 max-sm:pr-1 max-sm:pl-2 max-sm:text-xs">
                       {col[:label]}
                       <.sort_link
                         :if={col[:sortable_field]}
@@ -1251,27 +1289,40 @@ defmodule BikeBrigadeWeb.CoreComponents do
                       />
                     </div>
                   </th>
-                  <th :if={@action != []} scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-6">
+                  <th
+                    :if={@action != []}
+                    scope="col"
+                    class="relative py-3.5 pl-3 pr-4 sm:pr-6 max-sm:hidden"
+                  >
                     <span class="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
-              <tbody id={"#{@id}-rows"} phx-update={@stream? && "stream"} class="bg-base-100">
+              <tbody
+                id={"#{@id}-rows"}
+                phx-update={@stream? && "stream"}
+                class="bg-base-100 max-sm:flex max-sm:flex-col max-sm:gap-3 max-sm:bg-transparent"
+              >
                 <tr
                   :for={row <- @rows}
                   id={@row_id.(row)}
                   class={[
                     @row_class,
+                    "max-sm:relative max-sm:flex max-sm:flex-col max-sm:gap-2 max-sm:rounded-box max-sm:border max-sm:border-base-300 max-sm:p-4 max-sm:*:border-b-0",
                     if(@checkboxes && MapSet.member?(@checkboxes_selected, table_record(row).id),
-                      do: "bg-base-200"
+                      do: "bg-base-200 max-sm:border-primary",
+                      else: "max-sm:bg-base-100"
                     ),
                     @row_click && "hover:bg-base-200"
                   ]}
                 >
-                  <td :if={@checkboxes} class="relative w-12 px-4 sm:w-16 sm:px-8">
+                  <td
+                    :if={@checkboxes}
+                    class="relative w-12 px-4 sm:w-16 sm:px-8 max-sm:absolute max-sm:top-2 max-sm:right-2 max-sm:w-auto max-sm:p-2"
+                  >
                     <div
                       :if={MapSet.member?(@checkboxes_selected, table_record(row).id)}
-                      class="absolute inset-y-0 left-0 w-0.5 bg-primary"
+                      class="absolute inset-y-0 left-0 w-0.5 bg-primary max-sm:hidden"
                     />
                     <input
                       type="hidden"
@@ -1298,12 +1349,26 @@ defmodule BikeBrigadeWeb.CoreComponents do
                       if(col[:show_at], do: "hidden " <> table_cell_at_size(col[:show_at])),
                       if(col[:unstack_at],
                         do: "hidden " <> table_cell_at_size(col[:unstack_at])
-                      )
+                      ),
+                      "max-sm:flex max-sm:gap-3 max-sm:p-0",
+                      if(i == 0,
+                        do: "max-sm:text-base max-sm:font-semibold max-sm:text-base-content",
+                        else: "max-sm:text-base-content/80"
+                      ),
+                      i == 0 && @checkboxes && "max-sm:pr-8"
                     ]}
                     phx-click={@row_click && @row_click.(row)}
                   >
-                    {render_slot(col, @row_item.(row))}
-                    <dl :if={i == 0} class="">
+                    <span
+                      :if={i > 0 && col[:label]}
+                      class="hidden w-28 shrink-0 font-medium text-base-content/60 max-sm:block"
+                    >
+                      {col[:label]}
+                    </span>
+                    <div class="contents max-sm:block max-sm:min-w-0 max-sm:flex-1 max-sm:wrap-anywhere">
+                      {render_slot(col, @row_item.(row))}
+                    </div>
+                    <dl :if={i == 0} class="max-sm:hidden">
                       <div
                         :for={col <- Enum.drop(@col, 1)}
                         :if={col[:unstack_at]}
@@ -1321,9 +1386,12 @@ defmodule BikeBrigadeWeb.CoreComponents do
 
                   <td
                     :if={@action != []}
-                    class="py-4 pl-2 pr-4 text-sm font-medium text-right sm:pr-6"
+                    class="py-4 pl-2 pr-4 text-sm font-medium text-right sm:pr-6 max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-2 max-sm:border-t max-sm:border-base-300 max-sm:p-0 max-sm:pt-3 max-sm:text-left max-sm:[&:not(:has(>span>*))]:hidden"
                   >
-                    <span :for={action <- @action} class="flex ml-1">
+                    <span
+                      :for={action <- @action}
+                      class="flex ml-1 max-sm:ml-0 max-sm:min-h-8 max-sm:items-center"
+                    >
                       {render_slot(action, @row_item.(row))}
                     </span>
                   </td>
