@@ -45,18 +45,21 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
         items: items,
         open_count: Enum.reduce(items, 0, &(&1.open_count + &2)),
         full?: full?(items),
+        done?: items != [] and Enum.all?(items, &(&1.state == :done)),
         layout: layout(items)
       }
     end
   end
 
-  # A day is full when it has deliveries and we know none has an open spot. An open count
-  # of zero isn't enough: opportunities sign up elsewhere and campaigns that aren't ready
-  # have no deliveries yet, so neither says anything about open spots.
-  defp full?([]), do: false
-
+  # A day is full when it has deliveries still to come and we know none has an open spot.
+  # An open count of zero isn't enough: opportunities sign up elsewhere and campaigns that
+  # aren't ready have no deliveries yet, so neither says anything about open spots, and a
+  # delivery that's over counts zero whether or not it was filled.
   defp full?(items) do
-    Enum.all?(items, &(&1.open_count == 0 and &1.state not in [:external, :not_ready]))
+    upcoming = Enum.reject(items, &(&1.state == :done))
+
+    upcoming != [] and
+      Enum.all?(upcoming, &(&1.open_count == 0 and &1.state not in [:external, :not_ready]))
   end
 
   @doc "The section to open the page on: today if it's shown, otherwise the first one."
@@ -65,7 +68,9 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
   end
 
   defp item(c_or_o, task_counts, rider) do
-    location = c_or_o.location
+    # An opportunity can hide its pickup address: its card then says so and it gets no pin.
+    location_hidden? = match?(%Opportunity{hide_address: true}, c_or_o)
+    location = if location_hidden?, do: nil, else: c_or_o.location
     start = LocalizedDateTime.localize(c_or_o.delivery_start)
 
     %{
@@ -74,6 +79,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
       code: code(c_or_o),
       time: pickup_window(c_or_o),
       start_minutes: start.hour * 60 + start.minute,
+      location_hidden?: location_hidden?,
       address: address(location),
       neighborhood: neighborhood(location),
       lat: BikeBrigadeWeb.LiveHelpers.lat(location),

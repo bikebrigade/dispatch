@@ -97,6 +97,7 @@ const SignupWeek = {
     this.expanded = null
     this.hovered = null
     this.day = null
+    this.spied = null
     const first = this.el.querySelector("[data-day-section]")
     const initial = this.el.dataset.initialDay
     this.setDay(initial, { instant: true })
@@ -109,6 +110,8 @@ const SignupWeek = {
   },
 
   updated() {
+    // The patch drops the CSS variables measure() set on this element, so set them again.
+    this.measure()
     if (this.el.dataset.week !== this.week) return this.openWeek()
     if (this.selected && !document.getElementById(this.selected)) this.selected = null
     this.applySelection()
@@ -234,7 +237,11 @@ const SignupWeek = {
     for (const section of this.el.querySelectorAll("[data-day-section]")) {
       if (!current || section.getBoundingClientRect().top - top <= 8) current = section.id
     }
-    if (current) this.setDay(current)
+    // Only when the heading at the top changes: selecting a card from a day further down
+    // makes that the map's day, and scrolling a little shouldn't switch it back.
+    if (!current || current === this.spied) return
+    this.spied = current
+    this.setDay(current)
   },
 
   jumpTo(day, smooth) {

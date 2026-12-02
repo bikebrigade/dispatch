@@ -202,6 +202,80 @@ defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
       refute html =~ "Every spot is filled this week"
     end
 
+    test "A day whose deliveries are over reads as completed, not full", ctx do
+      today = LocalizedDateTime.today()
+      start = LocalizedDateTime.new!(today, ~T[00:00:00])
+
+      campaign =
+        fixture(:campaign, %{
+          program_id: ctx.program.id,
+          delivery_start: start,
+          delivery_end: DateTime.add(start, 1, :second)
+        })
+
+      # it ended with a spot nobody took
+      fixture(:task, %{campaign: campaign, rider: nil})
+
+      {:ok, live, html} = live(ctx.conn, ~p"/campaigns/signup/map")
+
+      assert has_element?(live, "section#day-#{today} h2 + span", "Completed")
+      refute has_element?(live, "section#day-#{today} h2 + span", "full")
+      assert has_element?(live, ~s{[data-day-button="day-#{today}"]}, "Done")
+      refute html =~ "Every spot is filled this week"
+    end
+
+    test "An opportunity that hides its address shows no address and gets no pin", ctx do
+      monday = LocalizedDateTime.today() |> Date.beginning_of_week() |> Date.add(7)
+      start = LocalizedDateTime.new!(monday, ~T[12:00:00])
+
+      [shown, hidden] =
+        for hide_address <- [false, true] do
+          fixture(:opportunity, %{
+            program_id: ctx.program.id,
+            published: true,
+            hide_address: hide_address,
+            delivery_start: start,
+            delivery_end: DateTime.add(start, 30, :minute)
+          })
+        end
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{monday}")
+
+      assert has_element?(live, "#opportunity-#{shown.id}[data-lat]", shown.location.address)
+
+      assert has_element?(live, "#opportunity-#{hidden.id}", "Location shared at sign-up")
+      refute has_element?(live, "#opportunity-#{hidden.id}", hidden.location.address)
+      refute has_element?(live, "#opportunity-#{hidden.id}[data-lat]")
+      refute has_element?(live, "#opportunity-#{hidden.id}[data-lng]")
+      refute has_element?(live, "#opportunity-#{hidden.id}[data-address]")
+    end
+
+    test "Opportunities added, changed or removed show up while the page is open", ctx do
+      monday = LocalizedDateTime.today() |> Date.beginning_of_week() |> Date.add(7)
+      start = LocalizedDateTime.new!(monday, ~T[12:00:00])
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{monday}")
+
+      opportunity =
+        fixture(:opportunity, %{
+          program_id: ctx.program.id,
+          published: true,
+          delivery_start: start,
+          delivery_end: DateTime.add(start, 30, :minute)
+        })
+
+      assert has_element?(live, "section#day-#{monday} #opportunity-#{opportunity.id}")
+
+      {:ok, opportunity} = Delivery.update_opportunity(opportunity, %{published: false})
+      refute has_element?(live, "#opportunity-#{opportunity.id}")
+
+      {:ok, opportunity} = Delivery.update_opportunity(opportunity, %{published: true})
+      assert has_element?(live, "#opportunity-#{opportunity.id}")
+
+      {:ok, _} = Delivery.delete_opportunity(opportunity)
+      refute has_element?(live, "#opportunity-#{opportunity.id}")
+    end
+
     test "Cards show the program's short name and the pickup address", ctx do
       {:ok, program} =
         Delivery.update_program(ctx.program, %{short_code: "acm"})
@@ -436,8 +510,31 @@ defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
       refute Accounts.get_user(user.id).flags.signup_map
     end
 
-    test "trying the new page from the classic one turns the flag on", ctx do
+    test "riders aren't offered the new page from the classic one", ctx do
       %{conn: conn, user: user} = login_as_rider(ctx)
+      {:ok, live, _html} = live(conn, ~p"/campaigns/signup")
+
+      refute has_element?(live, "#use-signup-map")
+
+      # nor can they turn it on by sending the event themselves
+      render_click(live, "use_signup_map")
+      refute Accounts.get_user(user.id).flags.signup_map
+    end
+
+    test "switching pages keeps the user's other flags, even from a page opened earlier", ctx do
+      %{conn: conn, user: user} = login_as_rider_and_dispatcher(ctx)
+      {:ok, live, _html} = live(conn, ~p"/campaigns/signup")
+
+      # e.g. they opted into the messaging inbox in another tab
+      {:ok, _} = Accounts.update_user_flags(user, %{unified_messaging: true})
+
+      live |> element("#use-signup-map") |> render_click()
+
+      assert %{signup_map: true, unified_messaging: true} = Accounts.get_user(user.id).flags
+    end
+
+    test "a dispatcher trying the new page from the classic one turns the flag on", ctx do
+      %{conn: conn, user: user} = login_as_rider_and_dispatcher(ctx)
       {:ok, live, _html} = live(conn, ~p"/campaigns/signup")
 
       live |> element("#use-signup-map") |> render_click()

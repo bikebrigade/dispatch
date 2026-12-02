@@ -101,7 +101,11 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Index do
   def handle_info(_, socket), do: {:noreply, socket}
 
   @impl true
-  def handle_event("use_signup_map", _params, socket) do
+  def handle_event(
+        "use_signup_map",
+        _params,
+        %{assigns: %{current_user: %{is_dispatcher: true}}} = socket
+      ) do
     case Accounts.update_user_flags(socket.assigns.current_user, %{signup_map: true}) do
       {:ok, _user} ->
         query =
@@ -116,6 +120,8 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Index do
         {:noreply, put_flash(socket, :error, "Couldn't switch to the new sign-up page")}
     end
   end
+
+  def handle_event("use_signup_map", _params, socket), do: {:noreply, socket}
 
   ## -- End Delivery callbacks
 

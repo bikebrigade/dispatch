@@ -30,7 +30,9 @@
   </div>
 </nav>
 
+<%!-- Only dispatchers can opt in for now; riders get the page when their flag is turned on. --%>
 <button
+  :if={@current_user.is_dispatcher}
   id="use-signup-map"
   type="button"
   phx-click="use_signup_map"

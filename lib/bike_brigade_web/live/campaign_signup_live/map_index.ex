@@ -78,6 +78,15 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     {:noreply, load(socket, socket.assigns.campaign_filter)}
   end
 
+  # Opportunities are only listed in the week view. One was added, edited or removed.
+  def handle_info(
+        {event, _opportunity},
+        %{assigns: %{campaign_filter: {:current_week, _} = campaign_filter}} = socket
+      )
+      when event in [:opportunity_created, :opportunity_updated, :opportunity_deleted] do
+    {:noreply, load(socket, campaign_filter)}
+  end
+
   @impl Phoenix.LiveView
   @doc "silently ignore other kinds of messages"
   def handle_info(_, socket), do: {:noreply, socket}
@@ -236,7 +245,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
   # Nothing to say about a week that's over or has no deliveries left, or one where we can't
   # tell whether spots are open (see `Week.sections/5` on `full?`).
   defp week_summary(sections) do
-    upcoming = Enum.reject(sections, &(&1.past? or &1.items == []))
+    upcoming = Enum.reject(sections, &(&1.past? or &1.done? or &1.items == []))
     open = upcoming |> Enum.map(& &1.open_count) |> Enum.sum()
 
     cond do
@@ -290,12 +299,14 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
 
   defp day_count(%{past?: true}), do: "Done"
   defp day_count(%{items: []}), do: "None"
+  defp day_count(%{done?: true}), do: "Done"
   defp day_count(%{open_count: open}) when open > 0, do: "#{open} open"
   defp day_count(%{full?: true}), do: "Full"
   defp day_count(%{items: items}), do: deliveries(items)
 
   defp day_summary(%{items: []}), do: "No deliveries"
   defp day_summary(%{past?: true}), do: "Completed"
+  defp day_summary(%{done?: true}), do: "Completed"
 
   defp day_summary(%{items: items, open_count: open}) when open > 0,
     do: "#{deliveries(items)} · #{open} open"
@@ -379,7 +390,9 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
           </span>
           <span class="flex min-w-0 gap-1 text-xs">
             <span class="truncate text-base-content/70">
-              {@item.time}<span :if={@item.address}> · {@item.address}</span><span
+              {@item.time}<span :if={@item.location_hidden?}> · Location shared at sign-up</span><span :if={
+                @item.address
+              }> · {@item.address}</span><span
                 :if={@item.neighborhood}
                 class="hidden md:inline"
               > · {@item.neighborhood}</span>
