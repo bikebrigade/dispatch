@@ -1,0 +1,139 @@
+<div class="flex items-center gap-2 mb-3 xl:gap-5 xl:mb-4">
+  <h1 class="hidden text-xl font-bold xl:block">Delivery Sign Up</h1>
+  <nav :if={!@showing_urgent_campaigns} aria-label="Week" class="flex flex-1 join xl:flex-none">
+    <.link
+      patch={~p"/campaigns/signup/map?current_week=#{Date.add(@current_week, -7)}"}
+      aria-label="Previous week"
+      class="join-item btn btn-sm"
+    >
+      <Heroicons.chevron_left solid class="w-4 h-4" />
+    </.link>
+    <.link
+      patch={
+        ~p"/campaigns/signup/map?current_week=#{Date.beginning_of_week(LocalizedDateTime.today())}"
+      }
+      class="flex-1 font-medium join-item btn btn-sm xl:flex-none"
+    >
+      Week of {Calendar.strftime(@current_week, "%B %-d")}
+    </.link>
+    <.link
+      patch={~p"/campaigns/signup/map?current_week=#{Date.add(@current_week, 7)}"}
+      aria-label="Next week"
+      class="join-item btn btn-sm"
+    >
+      <Heroicons.chevron_right solid class="w-4 h-4" />
+    </.link>
+  </nav>
+  <span
+    :if={!@showing_urgent_campaigns && week_summary(@sections)}
+    class="hidden text-sm xl:inline text-base-content/70"
+  >
+    {week_summary(@sections)}
+  </span>
+  <button
+    id="use-classic-signup"
+    type="button"
+    phx-click="use_classic_signup"
+    title="Switch back to the classic sign-up page"
+    aria-label="Switch to classic view"
+    class="ml-auto font-normal btn btn-ghost btn-sm text-base-content/60"
+  >
+    <Heroicons.arrow_uturn_left class="w-4 h-4" />
+    <span class="hidden sm:inline">Classic view</span>
+  </button>
+</div>
+
+<%!-- Nav only for urgent list of campaigns --%>
+<nav :if={@showing_urgent_campaigns}>
+  <.button
+    size={:small}
+    rounded={:none}
+    class="w-full mb-2 md:rounded-xs"
+    color={:secondary}
+    navigate={~p"/campaigns/signup/map"}
+  >
+    View all available deliveries ⏎
+  </.button>
+</nav>
+
+<%= if @campaigns_and_opportunities != [] do %>
+  <div :if={@showing_urgent_campaigns} class="p-2 mb-2 rounded-sm bg-error/15 xl:mb-4">
+    These deliveries need riders in the next 48 hours:
+  </div>
+
+  <%!--
+    The week as one scrolling list of days, with the day strip and map kept in view.
+    The SignupWeek hook draws the map's pins, keeps the map and day strip on the day
+    being read, and handles selecting a delivery from a card or a pin.
+  --%>
+  <div
+    id="signup-week"
+    phx-hook="SignupWeek"
+    data-initial-day={Week.initial_section(@sections).id}
+    data-week={inspect(@campaign_filter)}
+    data-rev={:erlang.phash2(@sections)}
+    data-mapbox-token={mapbox_access_token()}
+    data-areas={areas_json(@hidden_areas)}
+    class="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] xl:gap-8 xl:h-[var(--signup-desk-h,75vh)]"
+  >
+    <%!-- Phones: the day strip and map stick to the top while the page scrolls. Wide screens: the map fills the right column. --%>
+    <div
+      data-sticky-panel
+      class="sticky top-0 z-20 -mx-4 bg-base-100 sm:-mx-6 md:-mx-8 xl:static xl:order-2 xl:mx-0 xl:h-full"
+    >
+      <nav
+        aria-label="Jump to day"
+        class="grid gap-1 p-2 xl:hidden"
+        style={"grid-template-columns: repeat(#{length(@sections)}, minmax(0, 1fr))"}
+      >
+        <.day_button :for={section <- @sections} section={section} />
+      </nav>
+      <div
+        id="signup-map"
+        phx-update="ignore"
+        class="relative h-56 md:h-72 overflow-hidden border-y border-base-300 bg-base-200 xl:h-full xl:border xl:rounded-box"
+      >
+        <div data-map class="absolute inset-0"></div>
+        <span
+          data-map-day
+          class="absolute z-[500] px-2 py-0.5 text-[11px] font-semibold rounded-full pointer-events-none top-2 left-2 bg-neutral/80 text-neutral-content xl:top-3 xl:left-3 xl:px-2.5 xl:py-1 xl:text-xs"
+        ></span>
+      </div>
+    </div>
+
+    <%!-- Wide screens: the list scrolls in its own column, with the day strip (and each day's open count) at its top. --%>
+    <div data-list class="xl:order-1 xl:h-full xl:overflow-y-auto xl:pr-1">
+      <nav
+        aria-label="Jump to day"
+        data-desk-strip
+        class="sticky top-0 z-20 hidden gap-1.5 pb-2 xl:grid bg-base-100"
+        style={"grid-template-columns: repeat(#{length(@sections)}, minmax(0, 1fr))"}
+      >
+        <.day_button :for={section <- @sections} section={section} wide />
+      </nav>
+
+      <section :for={section <- @sections} id={section.id} data-day-section class="pb-5">
+        <.day_heading section={section} />
+        <.timeline section={section} />
+      </section>
+
+      <div class="flex flex-col items-center gap-2 pt-5 pb-48 text-sm border-t border-base-300 text-base-content/70 xl:pb-[60vh]">
+        <%= if @showing_urgent_campaigns do %>
+          <span>That’s every delivery that needs riders soon.</span>
+        <% else %>
+          <span>That’s everything for the week of {Calendar.strftime(@current_week, "%B %-d")}.</span>
+          <.link
+            patch={~p"/campaigns/signup/map?current_week=#{Date.add(@current_week, 7)}"}
+            class="btn btn-sm btn-outline"
+          >
+            Next week ›
+          </.link>
+        <% end %>
+      </div>
+    </div>
+  </div>
+<% else %>
+  <div class="flex items-center justify-center w-4/5 mx-auto text-center h-96">
+    No campaigns set up yet for the week of {Calendar.strftime(@current_week, "%B %-d")}.
+  </div>
+<% end %>

@@ -192,8 +192,11 @@ defmodule BikeBrigade.Accounts do
   Updates a user's own feature flags, e.g. a dispatcher switching back to the classic
   messages page. Only touches `flags`.
   """
-  def update_user_flags(%User{} = user, attrs) do
-    user
+  def update_user_flags(%User{id: id}, attrs) do
+    # Flags are stored together, so start from what's saved now: the caller's copy can be
+    # stale (e.g. a page open since before another flag changed) and would write that back.
+    User
+    |> Repo.get!(id)
     |> User.flags_changeset(%{flags: attrs})
     |> Repo.update()
   end

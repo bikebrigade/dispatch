@@ -13,11 +13,13 @@ defmodule BikeBrigade.Accounts.User do
     @primary_key false
     embedded_schema do
       field :unified_messaging, :boolean, default: false
+      # The delivery sign-up page with a map and the week as one scrolling list
+      field :signup_map, :boolean, default: false
     end
 
     def changeset(flags, attrs \\ %{}) do
       flags
-      |> cast(attrs, [:unified_messaging])
+      |> cast(attrs, [:unified_messaging, :signup_map])
     end
   end
 

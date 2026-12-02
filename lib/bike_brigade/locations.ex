@@ -18,6 +18,41 @@ defmodule BikeBrigade.Locations do
   end
 
   @doc """
+  The neighbourhood each of `location_ids` is in, as a map of location id to
+  `%{id:, name:, outline:, lat:, lng:}`. `outline` is the neighbourhood's shape as GeoJSON,
+  simplified for drawing on a map, and `lat`/`lng` a point inside it to label it at.
+
+  For showing roughly where something is without giving its address: nothing here depends
+  on where in the neighbourhood the location is.
+  """
+  def neighborhood_areas([]), do: %{}
+
+  def neighborhood_areas(location_ids) do
+    from(ln in "locations_neighborhoods",
+      join: n in "toronto_neighborhoods",
+      on: n.id == ln.neighborhood_id,
+      where: ln.location_id in ^location_ids,
+      select: {
+        ln.location_id,
+        %{
+          id: n.id,
+          name: n.name,
+          # ~30 m tolerance: plenty at the zoom the sign-up map shows a neighbourhood at
+          outline:
+            fragment(
+              "ST_AsGeoJSON(ST_SimplifyPreserveTopology(?::geometry, 0.0003), 5)::jsonb",
+              n.geog
+            ),
+          lat: fragment("ST_Y(ST_PointOnSurface(?::geometry))", n.geog),
+          lng: fragment("ST_X(ST_PointOnSurface(?::geometry))", n.geog)
+        }
+      }
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  @doc """
   Returns the list of community_fridges.
   """
   def list_community_fridges do

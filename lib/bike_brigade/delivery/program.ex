@@ -28,6 +28,7 @@ defmodule BikeBrigade.Delivery.Program do
 
   schema "programs" do
     field :name, :string
+    field :short_code, :string
     field :contact_name, :string
     field :contact_email, :string
     field :contact_phone, BikeBrigade.EctoPhoneNumber.Canadian
@@ -68,6 +69,7 @@ defmodule BikeBrigade.Delivery.Program do
     |> cast(attrs, [
       :active,
       :name,
+      :short_code,
       :contact_name,
       :contact_email,
       :contact_phone,
@@ -85,8 +87,63 @@ defmodule BikeBrigade.Delivery.Program do
       :send_delivery_summaries
     ])
     |> validate_required([:name, :start_date])
+    |> update_change(:short_code, &normalize_short_code/1)
+    |> validate_length(:short_code, max: 5)
     |> foreign_key_constraint(:lead_id)
     |> cast_embed(:schedules)
     |> cast_assoc(:items)
+  end
+
+  defp normalize_short_code(nil), do: nil
+
+  defp normalize_short_code(short_code) do
+    case short_code |> String.trim() |> String.upcase() do
+      "" -> nil
+      short_code -> short_code
+    end
+  end
+
+  @short_code_stopwords ~w(a an and at for in of on the to)
+
+  @doc """
+  The code shown for a program on the delivery sign-up map: its `short_code` if set,
+  otherwise initials made from `name`.
+
+      iex> short_code("Fort York Foodbank")
+      "FYF"
+      iex> short_code("The 519")
+      "519"
+      iex> short_code("Seeds of Hope")
+      "SH"
+      iex> short_code("Lighthouse")
+      "LIG"
+  """
+  def short_code(%__MODULE__{short_code: short_code}) when short_code not in [nil, ""],
+    do: short_code
+
+  def short_code(%__MODULE__{name: name}), do: short_code(name)
+
+  def short_code(name) when is_binary(name) do
+    words =
+      name
+      |> String.split(~r/[^\p{L}\p{N}]+/u, trim: true)
+      |> Enum.reject(&(String.downcase(&1) in @short_code_stopwords))
+
+    case words do
+      [] ->
+        "?"
+
+      [word] ->
+        word |> String.slice(0, 3) |> String.upcase()
+
+      words ->
+        case Enum.find(words, &String.match?(&1, ~r/^\d+$/)) do
+          nil ->
+            words |> Enum.map(&String.first/1) |> Enum.take(4) |> Enum.join() |> String.upcase()
+
+          number ->
+            number
+        end
+    end
   end
 end
