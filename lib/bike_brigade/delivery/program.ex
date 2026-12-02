@@ -28,7 +28,6 @@ defmodule BikeBrigade.Delivery.Program do
 
   schema "programs" do
     field :name, :string
-    # A few letters shown on the delivery sign-up map, e.g. "FY" for Fort York Foodbank
     field :short_code, :string
     field :contact_name, :string
     field :contact_email, :string
