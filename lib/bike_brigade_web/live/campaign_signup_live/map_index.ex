@@ -13,6 +13,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
   alias BikeBrigade.Accounts
   alias BikeBrigade.Delivery
   alias BikeBrigade.Delivery.Campaign
+  alias BikeBrigade.Locations
   alias BikeBrigadeWeb.CampaignSignupLive.Week
 
   @impl true
@@ -122,10 +123,16 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     items_by_date = fetch_campaigns_and_opportunities(campaign_filter)
     campaign_ids = for {_date, items} <- items_by_date, %Campaign{id: id} <- items, do: id
 
+    hidden_location_ids =
+      for {_date, items} <- items_by_date, item <- items, Week.location_hidden?(item) do
+        item.location_id
+      end
+
     socket
     |> assign(
       campaign_filter: campaign_filter,
       campaigns_and_opportunities: items_by_date,
+      hidden_areas: Locations.neighborhood_areas(hidden_location_ids),
       campaign_task_counts: Delivery.task_counts(campaign_ids),
       backup_campaign_ids: Delivery.backup_campaign_ids(rider_id(socket), campaign_ids)
     )
@@ -162,7 +169,8 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     %{
       campaigns_and_opportunities: items_by_date,
       campaign_task_counts: counts,
-      backup_campaign_ids: backup_ids
+      backup_campaign_ids: backup_ids,
+      hidden_areas: hidden_areas
     } = socket.assigns
 
     dates =
@@ -173,8 +181,17 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
         |> Enum.to_list()
       end
 
-    sections = Week.sections(dates, items_by_date, counts, rider_id(socket), backup_ids)
+    sections =
+      Week.sections(dates, items_by_date, counts, rider_id(socket), backup_ids, hidden_areas)
+
     assign(socket, :sections, sections)
+  end
+
+  # The neighbourhoods the map shades for opportunities that hide their address, by id.
+  defp areas_json(hidden_areas) do
+    hidden_areas
+    |> Map.new(fn {_location_id, area} -> {area.id, Map.delete(area, :id)} end)
+    |> Jason.encode!()
   end
 
   @campaign_preloads [:program, :latest_message, :scheduled_message, location: [:neighborhood]]
@@ -375,6 +392,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
       data-lat={@item.lat}
       data-lng={@item.lng}
       data-address={@item.address}
+      data-area={@item.area_id}
     >
       <button
         type="button"
@@ -390,10 +408,10 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
           </span>
           <span class="flex min-w-0 gap-1 text-xs">
             <span class="truncate text-base-content/70">
-              {@item.time}<span :if={@item.location_hidden?}> · Location shared at sign-up</span><span :if={
+              {@item.time}<span :if={@item.location_hidden?}> · {hidden_location(@item)}</span><span :if={
                 @item.address
               }> · {@item.address}</span><span
-                :if={@item.neighborhood}
+                :if={@item.neighborhood && !@item.location_hidden?}
                 class="hidden md:inline"
               > · {@item.neighborhood}</span>
             </span>
@@ -418,6 +436,9 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     </div>
     """
   end
+
+  defp hidden_location(%{neighborhood: nil}), do: "Location shared at sign-up"
+  defp hidden_location(%{neighborhood: name}), do: "#{name} · address at sign-up"
 
   defp chip_class(:open), do: "badge-error badge-soft"
   defp chip_class(:signed_up), do: "badge-success badge-soft"

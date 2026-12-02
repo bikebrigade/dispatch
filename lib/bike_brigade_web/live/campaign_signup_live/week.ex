@@ -23,9 +23,18 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
   @doc """
   Builds the day sections for `dates`, in order. `items_by_date` is the page's
   `{date, [campaign_or_opportunity]}` list; dates with nothing on them get an empty section.
-  `backup_campaign_ids` are the campaigns the rider is a backup rider on.
+  `backup_campaign_ids` are the campaigns the rider is a backup rider on. `hidden_areas` is
+  the neighbourhood of each opportunity that hides its address, by location id (see
+  `BikeBrigade.Locations.neighborhood_areas/1`).
   """
-  def sections(dates, items_by_date, task_counts, rider_id, backup_campaign_ids \\ MapSet.new()) do
+  def sections(
+        dates,
+        items_by_date,
+        task_counts,
+        rider_id,
+        backup_campaign_ids \\ MapSet.new(),
+        hidden_areas \\ %{}
+      ) do
     rider = %{id: rider_id, backup_campaign_ids: backup_campaign_ids}
     today = LocalizedDateTime.today()
     by_date = Map.new(items_by_date)
@@ -34,7 +43,7 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
       items =
         by_date
         |> Map.get(date, [])
-        |> Enum.map(&item(&1, task_counts, rider))
+        |> Enum.map(&item(&1, task_counts, rider, hidden_areas))
         |> Enum.sort_by(& &1.start_minutes)
 
       %{
@@ -67,10 +76,15 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
     Enum.find(sections, hd(sections), & &1.today?)
   end
 
-  defp item(c_or_o, task_counts, rider) do
-    # An opportunity can hide its pickup address: its card then says so and it gets no pin.
-    location_hidden? = match?(%Opportunity{hide_address: true}, c_or_o)
+  @doc "Whether this is an opportunity that hides its pickup address."
+  def location_hidden?(c_or_o), do: match?(%Opportunity{hide_address: true}, c_or_o)
+
+  defp item(c_or_o, task_counts, rider, hidden_areas) do
+    # An opportunity can hide its pickup address. Its card then gives only the neighbourhood,
+    # and the map shades that neighbourhood instead of showing a pin.
+    location_hidden? = location_hidden?(c_or_o)
     location = if location_hidden?, do: nil, else: c_or_o.location
+    area = if location_hidden?, do: hidden_areas[c_or_o.location_id]
     start = LocalizedDateTime.localize(c_or_o.delivery_start)
 
     %{
@@ -81,7 +95,8 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
       start_minutes: start.hour * 60 + start.minute,
       location_hidden?: location_hidden?,
       address: address(location),
-      neighborhood: neighborhood(location),
+      neighborhood: if(area, do: area.name, else: neighborhood(location)),
+      area_id: area && area.id,
       lat: BikeBrigadeWeb.LiveHelpers.lat(location),
       lng: BikeBrigadeWeb.LiveHelpers.lng(location)
     }

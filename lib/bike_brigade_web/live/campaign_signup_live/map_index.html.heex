@@ -73,6 +73,7 @@
     data-week={inspect(@campaign_filter)}
     data-rev={:erlang.phash2(@sections)}
     data-mapbox-token={mapbox_access_token()}
+    data-areas={areas_json(@hidden_areas)}
     class="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] xl:gap-8 xl:h-[var(--signup-desk-h,75vh)]"
   >
     <%!-- Phones: the day strip and map stick to the top while the page scrolls. Wide screens: the map fills the right column. --%>

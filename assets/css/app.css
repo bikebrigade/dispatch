@@ -241,3 +241,34 @@
   top: 0;
   transform: translate(-50%, -100%);
 }
+
+/*
+  A delivery that hides its address: its neighbourhood is shaded and its pills are centred
+  on a point inside it, with the neighbourhood's name underneath.
+*/
+.signup-pin .signup-area-body {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+}
+.signup-area-name {
+  white-space: nowrap;
+  /* a halo, so the name reads over the map's own labels */
+  text-shadow:
+    0 0 2px var(--color-base-100),
+    0 0 2px var(--color-base-100),
+    0 0 4px var(--color-base-100);
+}
+path.signup-area {
+  stroke: var(--color-primary);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  fill: var(--color-primary);
+  fill-opacity: 0.12;
+}
+path.signup-area-on {
+  stroke-width: 2;
+  stroke-dasharray: none;
+  fill-opacity: 0.24;
+}

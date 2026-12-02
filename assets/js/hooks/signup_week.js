@@ -11,6 +11,8 @@ import L from "leaflet"
 // - One delivery can be selected at a time, from its card or its pin. Its card swaps its
 //   status chip for its action button (CSS keyed on data-selected) and its pin stays open.
 //   Tapping empty map clears the selection; so does scrolling or jumping to another day.
+// - A delivery that hides its address has no pin. Its neighbourhood is shaded instead, with
+//   its code in a dashed pill inside (data-area on the card, shapes in data-areas here).
 //
 // - Wide screens (1280px+): the list scrolls in its own column with the map filling the
 //   other, and pointing at a card highlights its pin. From tablet width up, cards always
@@ -29,6 +31,8 @@ const PILL_IDLE = "h-6 px-2.5 text-xs border-base-content/15 bg-base-100 text-pr
 const PILL_ON = "h-7 px-3 text-[13px] border-primary bg-primary text-primary-content"
 // The pin of the card under the pointer: outlined and a little bigger.
 const PILL_WARM = "h-7 px-3 text-[13px] border-2 border-primary bg-base-100 text-primary"
+// A delivery somewhere in a shaded neighbourhood, not at a spot.
+const PILL_AREA = "h-6 px-2.5 text-xs border-dashed border-primary bg-base-100 text-primary"
 
 const SignupWeek = {
   mounted() {
@@ -58,7 +62,9 @@ const SignupWeek = {
       zoomOffset: -1,
       accessToken: this.el.dataset.mapboxToken,
     }).addTo(this.map)
+    this.shapes = L.layerGroup().addTo(this.map)
     this.pins = L.layerGroup().addTo(this.map)
+    this.readAreas()
     this.map.on("click", () => this.clear())
 
     this.onClick = (e) => this.handleClick(e)
@@ -112,6 +118,7 @@ const SignupWeek = {
   updated() {
     // The patch drops the CSS variables measure() set on this element, so set them again.
     this.measure()
+    this.readAreas()
     if (this.el.dataset.week !== this.week) return this.openWeek()
     if (this.selected && !document.getElementById(this.selected)) this.selected = null
     this.applySelection()
@@ -134,21 +141,37 @@ const SignupWeek = {
     return [...this.el.querySelectorAll(`[data-signup-item][data-day="${day}"]`)]
   },
 
-  spotKey(card) {
-    const { lat, lng } = card.dataset
-    return lat && lng ? `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}` : null
+  // Neighbourhood shapes by id, for deliveries that hide their address.
+  readAreas() {
+    if (this.el.dataset.areas === this.areasJson) return
+    this.areasJson = this.el.dataset.areas
+    this.areas = JSON.parse(this.areasJson || "{}")
+    for (const area of Object.values(this.areas)) area.bounds = L.geoJSON(area.outline).getBounds()
   },
 
-  // The day's pickup spots, each with its cards in time order.
-  spots(day) {
+  // Where a card goes on the map: its pickup spot, or the neighbourhood it's somewhere in
+  // (`area`, placed at a point inside it). Null if it has neither.
+  place(card) {
+    const { lat, lng, area } = card.dataset
+    if (lat && lng) return { key: `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`, latlng: [Number(lat), Number(lng)] }
+    const shape = area && this.areas[area]
+    return shape ? { key: `area-${area}`, latlng: [shape.lat, shape.lng], area: shape } : null
+  },
+
+  // The pickup spots and shaded neighbourhoods for `cards`, each with its cards in time order.
+  spotsOf(cards) {
     const spots = new Map()
-    for (const card of this.cards(day)) {
-      const key = this.spotKey(card)
-      if (!key) continue
-      if (!spots.has(key)) spots.set(key, { key, latlng: [Number(card.dataset.lat), Number(card.dataset.lng)], cards: [] })
-      spots.get(key).cards.push(card)
+    for (const card of cards) {
+      const place = this.place(card)
+      if (!place) continue
+      if (!spots.has(place.key)) spots.set(place.key, { ...place, cards: [] })
+      spots.get(place.key).cards.push(card)
     }
     return [...spots.values()]
+  },
+
+  spots(day) {
+    return this.spotsOf(this.cards(day))
   },
 
   // -- Events
@@ -173,8 +196,8 @@ const SignupWeek = {
   select(id, { fromMap }) {
     const card = document.getElementById(id)
     if (!card) return
-    const key = this.spotKey(card)
-    if (key) this.lastPicked[key] = id
+    const place = this.place(card)
+    if (place) this.lastPicked[place.key] = id
     this.expanded = null
     // A card from the next day can be on screen below the current one; picking it makes it the day.
     if (card.dataset.day !== this.day) this.setDay(card.dataset.day, { keepSelection: true })
@@ -186,8 +209,8 @@ const SignupWeek = {
       // Bring the card into view without the scroll spy treating it as a day change.
       this.lockUntil = Date.now() + 900
       card.scrollIntoView({ block: "center", behavior: "smooth" })
-    } else if (key) {
-      const latlng = L.latLng(card.dataset.lat, card.dataset.lng)
+    } else if (place) {
+      const latlng = L.latLng(place.latlng)
       if (!this.map.getBounds().pad(-0.15).contains(latlng)) this.map.panTo(latlng)
     }
   },
@@ -266,19 +289,22 @@ const SignupWeek = {
     this.applySelection()
     this.markDay()
 
-    const pane = this.map.getPane("markerPane")
     if (instant) {
       this.drawPins()
       this.fit()
       return
     }
-    pane.style.transition = `opacity ${FADE_MS}ms ease`
-    pane.style.opacity = "0"
+    // Pins and shaded neighbourhoods fade out and back in together.
+    const panes = [this.map.getPane("markerPane"), this.map.getPane("overlayPane")]
+    for (const pane of panes) {
+      pane.style.transition = `opacity ${FADE_MS}ms ease`
+      pane.style.opacity = "0"
+    }
     clearTimeout(this.fadeTimer)
     this.fadeTimer = setTimeout(() => {
       this.drawPins()
       this.fit()
-      pane.style.opacity = "1"
+      for (const pane of panes) pane.style.opacity = "1"
     }, FADE_MS)
   },
 
@@ -302,19 +328,23 @@ const SignupWeek = {
 
   fit() {
     this.fittedSignature = this.spotsSignature()
-    const pointsOf = (cards) => cards.filter((c) => this.spotKey(c)).map((c) => [Number(c.dataset.lat), Number(c.dataset.lng)])
-    let points = this.spots(this.day).map((s) => s.latlng)
-    if (points.length === 0) points = pointsOf([...this.el.querySelectorAll("[data-signup-item]")])
+    let spots = this.spots(this.day)
+    if (spots.length === 0) spots = this.spotsOf(this.el.querySelectorAll("[data-signup-item]"))
 
-    if (points.length === 0) this.map.setView(TORONTO, 12)
-    else if (points.length === 1) this.map.setView(points[0], 15)
-    else this.map.fitBounds(points, { padding: [36, 36], maxZoom: 15 })
+    // A shaded neighbourhood is framed whole.
+    const bounds = L.latLngBounds([])
+    for (const spot of spots) bounds.extend(spot.area ? spot.area.bounds : spot.latlng)
+
+    if (spots.length === 0) this.map.setView(TORONTO, 12)
+    else if (spots.length === 1 && !spots[0].area) this.map.setView(spots[0].latlng, 15)
+    else this.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 })
   },
 
   // -- Pins
 
   drawPins() {
     this.pins.clearLayers()
+    this.shapes.clearLayers()
     for (const spot of this.spots(this.day)) {
       // One entry per program at this spot.
       const programs = []
@@ -327,8 +357,9 @@ const SignupWeek = {
       const isWarm = (card) => !!hoveredCard && hoveredCard.dataset.name === card.dataset.name
       const pill = (card) => {
         const on = isOn(card)
-        const label = `${card.dataset.name}${card.dataset.address ? ` at ${card.dataset.address}` : ""}`
-        const look = on ? PILL_ON : isWarm(card) ? PILL_WARM : PILL_IDLE
+        const where = spot.area ? `, somewhere in ${spot.area.name}` : card.dataset.address ? ` at ${card.dataset.address}` : ""
+        const label = `${card.dataset.name}${where}`
+        const look = on ? PILL_ON : isWarm(card) ? PILL_WARM : spot.area ? PILL_AREA : PILL_IDLE
         return `<button type="button" data-pick="${esc(card.id)}" aria-pressed="${on}" aria-label="${esc(label)}" class="${PILL} ${look}">${esc(card.dataset.code)}</button>`
       }
 
@@ -348,7 +379,16 @@ const SignupWeek = {
         ? `<span class="w-0.5 h-2.5 -mt-0.5 bg-primary"></span><span class="size-2.5 -mt-1 rounded-full border-2 border-base-100 bg-primary shadow"></span>`
         : `<span class="size-2 -mt-2.5 rotate-45 border-r border-b ${soloOn ? "bg-primary border-primary" : "bg-base-100 border-base-content/15"}"></span>`
 
-      const html = `<div class="signup-pin-body flex flex-col items-center gap-1"><div class="flex items-center gap-1">${row}</div>${foot}</div>`
+      // A pin points at its spot. A neighbourhood's pills sit inside its shape with no
+      // pointer, so they don't read as "it's exactly here".
+      let html = `<div class="signup-pin-body flex flex-col items-center gap-1"><div class="flex items-center gap-1">${row}</div>${foot}</div>`
+      if (spot.area) {
+        html = `<div class="signup-area-body flex flex-col items-center gap-0.5"><div class="flex items-center gap-1">${row}</div><span class="signup-area-name text-xs font-bold tracking-wide uppercase text-primary">${esc(spot.area.name)}</span></div>`
+        L.geoJSON(spot.area.outline, {
+          className: holdsSelection || hoveredCard ? "signup-area signup-area-on" : "signup-area",
+          interactive: false,
+        }).addTo(this.shapes)
+      }
       L.marker(spot.latlng, {
         icon: L.divIcon({ className: "signup-pin", html, iconSize: null }),
         keyboard: false,

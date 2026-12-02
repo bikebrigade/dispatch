@@ -224,7 +224,7 @@ defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
       refute html =~ "Every spot is filled this week"
     end
 
-    test "An opportunity that hides its address shows no address and gets no pin", ctx do
+    test "An opportunity that hides its address shows its neighbourhood, not the address", ctx do
       monday = LocalizedDateTime.today() |> Date.beginning_of_week() |> Date.add(7)
       start = LocalizedDateTime.new!(monday, ~T[12:00:00])
 
@@ -239,15 +239,38 @@ defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
           })
         end
 
-      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{monday}")
+      area = BikeBrigade.Locations.neighborhood_areas([hidden.location_id])[hidden.location_id]
+      assert %{"type" => type, "coordinates" => _} = area.outline
+      assert type in ["Polygon", "MultiPolygon"]
+
+      {:ok, live, html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{monday}")
 
       assert has_element?(live, "#opportunity-#{shown.id}[data-lat]", shown.location.address)
+      refute has_element?(live, "#opportunity-#{shown.id}[data-area]")
 
-      assert has_element?(live, "#opportunity-#{hidden.id}", "Location shared at sign-up")
-      refute has_element?(live, "#opportunity-#{hidden.id}", hidden.location.address)
-      refute has_element?(live, "#opportunity-#{hidden.id}[data-lat]")
-      refute has_element?(live, "#opportunity-#{hidden.id}[data-lng]")
-      refute has_element?(live, "#opportunity-#{hidden.id}[data-address]")
+      # the card names the neighbourhood, and points the map at its shape
+      card = "#opportunity-#{hidden.id}"
+      assert has_element?(live, card, "#{area.name} · address at sign-up")
+      assert has_element?(live, ~s{#{card}[data-area="#{area.id}"]})
+
+      # the address and where it is never reach the page
+      refute has_element?(live, card, hidden.location.address)
+      refute has_element?(live, "#{card}[data-lat]")
+      refute has_element?(live, "#{card}[data-lng]")
+      refute has_element?(live, "#{card}[data-address]")
+
+      # the map gets that neighbourhood's shape, and only that one
+      [areas_json] =
+        html |> Floki.parse_document!() |> Floki.attribute("#signup-week", "data-areas")
+
+      areas = Jason.decode!(areas_json)
+      assert Map.keys(areas) == ["#{area.id}"]
+
+      assert %{"name" => name, "outline" => %{"type" => _}, "lat" => lat, "lng" => lng} =
+               areas["#{area.id}"]
+
+      assert name == area.name
+      assert is_float(lat) and is_float(lng)
     end
 
     test "Opportunities added, changed or removed show up while the page is open", ctx do
