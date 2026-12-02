@@ -141,6 +141,67 @@ defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
       refute has_element?(live, "section#day-#{monday} #campaign-#{campaign.id}")
     end
 
+    test "A campaign rescheduled into the week appears while the page is open", ctx do
+      monday = LocalizedDateTime.today() |> Date.beginning_of_week() |> Date.add(7)
+      start = LocalizedDateTime.new!(Date.add(monday, 7), ~T[12:00:00])
+
+      campaign =
+        fixture(:campaign, %{
+          program_id: ctx.program.id,
+          delivery_start: start,
+          delivery_end: DateTime.add(start, 30, :minute)
+        })
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{monday}")
+      refute has_element?(live, "#campaign-#{campaign.id}")
+
+      new_start = LocalizedDateTime.new!(monday, ~T[15:00:00])
+
+      {:ok, _} =
+        Delivery.update_campaign(campaign, %{
+          delivery_start: new_start,
+          delivery_end: DateTime.add(new_start, 30, :minute)
+        })
+
+      assert has_element?(live, "section#day-#{monday} #campaign-#{campaign.id}")
+    end
+
+    test "A day or week is only called full when every delivery is known to be filled", ctx do
+      monday = LocalizedDateTime.today() |> Date.beginning_of_week() |> Date.add(7)
+      tuesday = Date.add(monday, 1)
+      path = ~p"/campaigns/signup/map?current_week=#{monday}"
+      at = fn date -> LocalizedDateTime.new!(date, ~T[12:00:00]) end
+
+      full =
+        fixture(:campaign, %{
+          program_id: ctx.program.id,
+          delivery_start: at.(monday),
+          delivery_end: DateTime.add(at.(monday), 30, :minute)
+        })
+
+      fixture(:task, %{campaign: full, rider: fixture(:rider)})
+
+      {:ok, live, html} = live(ctx.conn, path)
+      assert has_element?(live, "section#day-#{monday} h2 + span", "1 delivery · all full")
+      assert has_element?(live, ~s{[data-day-button="day-#{monday}"]}, "Full")
+      assert html =~ "Every spot is filled this week"
+
+      # An opportunity signs up elsewhere, so we can't say its day or the week is full
+      fixture(:opportunity, %{
+        program_id: ctx.program.id,
+        published: true,
+        delivery_start: at.(tuesday),
+        delivery_end: DateTime.add(at.(tuesday), 30, :minute)
+      })
+
+      {:ok, live, html} = live(ctx.conn, path)
+      assert has_element?(live, "section#day-#{monday} h2 + span", "1 delivery · all full")
+      assert has_element?(live, "section#day-#{tuesday} h2 + span", "1 delivery")
+      refute has_element?(live, "section#day-#{tuesday} h2 + span", "full")
+      refute has_element?(live, ~s{[data-day-button="day-#{tuesday}"]}, "Full")
+      refute html =~ "Every spot is filled this week"
+    end
+
     test "Cards show the program's short name and the pickup address", ctx do
       {:ok, program} =
         Delivery.update_program(ctx.program, %{short_code: "acm"})

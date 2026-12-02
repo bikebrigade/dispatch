@@ -71,14 +71,11 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     end
   end
 
-  # A campaign on the page was edited (e.g. rescheduled or moved): reload the list, since
-  # its day, time or pickup spot may have changed.
-  def handle_info({:campaign_updated, %Campaign{id: id}}, socket) do
-    if entity_in_campaigns?(socket, id) do
-      {:noreply, load(socket, socket.assigns.campaign_filter)}
-    else
-      {:noreply, socket}
-    end
+  # A campaign was edited (e.g. rescheduled or moved): reload the list, since its day, time
+  # or pickup spot may have changed. This includes campaigns not on the page, which may
+  # have been rescheduled into the week being shown.
+  def handle_info({:campaign_updated, %Campaign{}}, socket) do
+    {:noreply, load(socket, socket.assigns.campaign_filter)}
   end
 
   @impl Phoenix.LiveView
@@ -236,14 +233,17 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     """
   end
 
-  # Nothing to say about a week that's over.
+  # Nothing to say about a week that's over or has no deliveries left, or one where we can't
+  # tell whether spots are open (see `Week.sections/5` on `full?`).
   defp week_summary(sections) do
-    upcoming = Enum.reject(sections, & &1.past?)
+    upcoming = Enum.reject(sections, &(&1.past? or &1.items == []))
+    open = upcoming |> Enum.map(& &1.open_count) |> Enum.sum()
 
-    case upcoming |> Enum.map(& &1.open_count) |> Enum.sum() do
-      _ when upcoming == [] -> nil
-      0 -> "Every spot is filled this week"
-      open -> "#{open} #{Inflex.inflect("spot", open)} still open this week"
+    cond do
+      upcoming == [] -> nil
+      open > 0 -> "#{open} #{Inflex.inflect("spot", open)} still open this week"
+      Enum.all?(upcoming, & &1.full?) -> "Every spot is filled this week"
+      true -> nil
     end
   end
 
@@ -290,20 +290,24 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
 
   defp day_count(%{past?: true}), do: "Done"
   defp day_count(%{items: []}), do: "None"
-  defp day_count(%{open_count: 0}), do: "Full"
-  defp day_count(%{open_count: open}), do: "#{open} open"
+  defp day_count(%{open_count: open}) when open > 0, do: "#{open} open"
+  defp day_count(%{full?: true}), do: "Full"
+  defp day_count(%{items: items}), do: deliveries(items)
 
   defp day_summary(%{items: []}), do: "No deliveries"
   defp day_summary(%{past?: true}), do: "Completed"
 
-  defp day_summary(%{items: items, open_count: open}) do
-    deliveries = "#{length(items)} #{Inflex.inflect("delivery", length(items))}"
-    if open > 0, do: "#{deliveries} · #{open} open", else: "#{deliveries} · all full"
-  end
+  defp day_summary(%{items: items, open_count: open}) when open > 0,
+    do: "#{deliveries(items)} · #{open} open"
+
+  defp day_summary(%{items: items, full?: true}), do: "#{deliveries(items)} · all full"
+  defp day_summary(%{items: items}), do: deliveries(items)
+
+  defp deliveries(items), do: "#{length(items)} #{Inflex.inflect("delivery", length(items))}"
 
   attr :section, :map, required: true
 
-  # One day's deliveries on a time-scaled timeline (positions come from Week.sections/4).
+  # One day's deliveries on a time-scaled timeline (positions come from Week.sections/5).
   defp timeline(assigns) do
     ~H"""
     <p :if={@section.items == []} class="py-4 text-sm text-base-content/60">

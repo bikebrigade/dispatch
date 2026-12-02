@@ -44,9 +44,19 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.Week do
         past?: Date.compare(date, today) == :lt,
         items: items,
         open_count: Enum.reduce(items, 0, &(&1.open_count + &2)),
+        full?: full?(items),
         layout: layout(items)
       }
     end
+  end
+
+  # A day is full when it has deliveries and we know none has an open spot. An open count
+  # of zero isn't enough: opportunities sign up elsewhere and campaigns that aren't ready
+  # have no deliveries yet, so neither says anything about open spots.
+  defp full?([]), do: false
+
+  defp full?(items) do
+    Enum.all?(items, &(&1.open_count == 0 and &1.state not in [:external, :not_ready]))
   end
 
   @doc "The section to open the page on: today if it's shown, otherwise the first one."
