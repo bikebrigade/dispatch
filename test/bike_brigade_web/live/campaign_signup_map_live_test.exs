@@ -86,6 +86,61 @@ defmodule BikeBrigadeWeb.CampaignSignupMapLiveTest do
       end
     end
 
+    test "Each card is under its own day, including an evening delivery", ctx do
+      monday = LocalizedDateTime.today() |> Date.beginning_of_week() |> Date.add(7)
+      tuesday = Date.add(monday, 1)
+
+      # 8 PM in Toronto is already the next day in UTC
+      [noon, evening, next_noon] =
+        for {date, time} <- [
+              {monday, ~T[12:00:00]},
+              {monday, ~T[20:00:00]},
+              {tuesday, ~T[12:00:00]}
+            ] do
+          start = LocalizedDateTime.new!(date, time)
+
+          fixture(:campaign, %{
+            program_id: ctx.program.id,
+            delivery_start: start,
+            delivery_end: DateTime.add(start, 30, :minute)
+          })
+        end
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{monday}")
+
+      assert has_element?(live, "section#day-#{monday} #campaign-#{noon.id}")
+      assert has_element?(live, "section#day-#{monday} #campaign-#{evening.id}")
+      assert has_element?(live, "section#day-#{tuesday} #campaign-#{next_noon.id}")
+      refute has_element?(live, "section#day-#{tuesday} #campaign-#{evening.id}")
+    end
+
+    test "A rescheduled campaign moves to its new day while the page is open", ctx do
+      monday = LocalizedDateTime.today() |> Date.beginning_of_week() |> Date.add(7)
+      tuesday = Date.add(monday, 1)
+      start = LocalizedDateTime.new!(monday, ~T[12:00:00])
+
+      campaign =
+        fixture(:campaign, %{
+          program_id: ctx.program.id,
+          delivery_start: start,
+          delivery_end: DateTime.add(start, 30, :minute)
+        })
+
+      {:ok, live, _html} = live(ctx.conn, ~p"/campaigns/signup/map?current_week=#{monday}")
+      assert has_element?(live, "section#day-#{monday} #campaign-#{campaign.id}")
+
+      new_start = LocalizedDateTime.new!(tuesday, ~T[15:00:00])
+
+      {:ok, _} =
+        Delivery.update_campaign(campaign, %{
+          delivery_start: new_start,
+          delivery_end: DateTime.add(new_start, 30, :minute)
+        })
+
+      assert has_element?(live, "section#day-#{tuesday} #campaign-#{campaign.id}")
+      refute has_element?(live, "section#day-#{monday} #campaign-#{campaign.id}")
+    end
+
     test "Cards show the program's short name and the pickup address", ctx do
       {:ok, program} =
         Delivery.update_program(ctx.program, %{short_code: "acm"})

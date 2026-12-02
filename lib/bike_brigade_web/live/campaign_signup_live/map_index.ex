@@ -71,6 +71,16 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
     end
   end
 
+  # A campaign on the page was edited (e.g. rescheduled or moved): reload the list, since
+  # its day, time or pickup spot may have changed.
+  def handle_info({:campaign_updated, %Campaign{id: id}}, socket) do
+    if entity_in_campaigns?(socket, id) do
+      {:noreply, load(socket, socket.assigns.campaign_filter)}
+    else
+      {:noreply, socket}
+    end
+  end
+
   @impl Phoenix.LiveView
   @doc "silently ignore other kinds of messages"
   def handle_info(_, socket), do: {:noreply, socket}
@@ -191,7 +201,8 @@ defmodule BikeBrigadeWeb.CampaignSignupLive.MapIndex do
       )
 
     (opportunities ++ campaigns)
-    |> Enum.sort_by(& &1.delivery_start, Date)
+    # By the full timestamp: sorting by UTC date alone can split a local day into two groups.
+    |> Enum.sort_by(& &1.delivery_start, DateTime)
     |> Utils.ordered_group_by(&LocalizedDateTime.to_date(&1.delivery_start))
   end
 
