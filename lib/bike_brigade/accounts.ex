@@ -56,6 +56,20 @@ defmodule BikeBrigade.Accounts do
     Repo.get_by(User, phone: phone)
   end
 
+  @doc """
+  Gets a single user by email address, ignoring case.
+
+  Returns `nil` if the User does not exist.
+  """
+  def get_user_by_email(email) when is_binary(email) do
+    query =
+      from u in User,
+        where: fragment("lower(?)", u.email) == ^String.downcase(String.trim(email)),
+        limit: 1
+
+    Repo.one(query)
+  end
+
   @doc "Get a list of users from a list of ids"
   def get_users(ids) do
     query =

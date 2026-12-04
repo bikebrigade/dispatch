@@ -85,6 +85,11 @@ defmodule BikeBrigadeWeb.Router do
     get "/login", AuthenticationController, :show
     post "/login", AuthenticationController, :login
     delete "/login", AuthenticationController, :cancel
+
+    get "/login/email", MagicLinkController, :new
+    post "/login/email", MagicLinkController, :create
+    get "/login/email/:token", MagicLinkController, :show
+    post "/login/email/:token", MagicLinkController, :login
   end
 
   scope "/", BikeBrigadeWeb do
@@ -249,7 +254,7 @@ defmodule BikeBrigadeWeb.Router do
     protect_from_forgery(conn, opts)
   rescue
     error in Plug.CSRFProtection.InvalidCSRFTokenError ->
-      if conn.method == "POST" and conn.request_path == "/login" do
+      if conn.method == "POST" and String.starts_with?(conn.request_path, "/login") do
         # Reject the submission, but let an expired form recover with a fresh GET.
         conn
         |> put_flash(:error, "Your login page expired. Please try again.")

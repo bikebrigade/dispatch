@@ -1,0 +1,5 @@
+<.login_card flash={@flash}>
+  <.simple_form for={%{}} id="magic-link-login-form" action={~p"/login/email/#{@token}"}>
+    <.button type="submit" class="w-full">Sign in</.button>
+  </.simple_form>
+</.login_card>
