@@ -38,6 +38,18 @@ case config_env() do
           status_callback_url: :local
     end
 
+    case System.get_env("MANDRILL_API_KEY") do
+      api_key when is_binary(api_key) and api_key != "" ->
+        config :bike_brigade, BikeBrigade.EmailService.Swoosh.Mailer,
+          adapter: Swoosh.Adapters.Mandrill,
+          api_key: api_key
+
+        config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.Swoosh
+
+      _ ->
+        config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.FakeEmailService
+    end
+
     case System.get_env("GOOGLE_MAPS_API_KEY") do
       api_key when is_binary(api_key) and api_key != "" ->
         config :bike_brigade, :geocoder, adapter: BikeBrigade.Geocoder.LibLatLonGeocoder
@@ -244,6 +256,11 @@ case config_env() do
     # Mailchimp
     config :mailchimp,
       api_key: System.fetch_env!("MAILCHIMP_API_KEY")
+
+    # EmailService (Mailchimp Transactional, aka Mandrill)
+    config :bike_brigade, BikeBrigade.EmailService.Swoosh.Mailer,
+      adapter: Swoosh.Adapters.Mandrill,
+      api_key: System.fetch_env!("MANDRILL_API_KEY")
 
   _ ->
     nil

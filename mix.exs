@@ -71,6 +71,7 @@ defmodule BikeBrigade.MixProject do
       {:topo, "~> 1.0"},
       {:ex_twilio, "~> 0.10.0"},
       {:mailchimp, "~> 0.2.0"},
+      {:swoosh, "~> 1.17"},
       {:goth, "~> 1.4"},
       {:faker, "~> 0.19"},
       {:mustache, "~> 0.5.1"},
