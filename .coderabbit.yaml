@@ -75,8 +75,7 @@ reviews:
         8. Concurrency — unguarded shared mutable state in a GenServer, a read-decide-write sequence
         that should be a single Ecto transaction or `Multi`, a scheduled or
         cluster-wide process (Horde, `SingleGlobalGenServer`) that can run twice and repeat a side
-        effect, `Task.async` whose result is never awaited, `send/2` to a pid
-        that may have exited without monitor/link.
+        effect, `Task.async` whose result is never awaited.
 
         9. Temporal coupling and initialisation safety — a GenServer whose `handle_continue` the
         caller must know to wait for, a `start_link` that relies on application boot order not
@@ -84,9 +83,9 @@ reviews:
         (`Application.compile_env` vs `Application.get_env`).
 
         10. Resource leaks — a `Task`/`Agent` started outside a supervisor, a `File.open` without
-        `File.close` (prefer `File.stream!`/`File.open!`+`try/after`), a Phoenix PubSub subscription
-        without matching unsubscribe on LiveView terminate, an HTTP client connection not closed on
-        every exit path.
+        `File.close` (prefer `File.stream!`/`File.open!`+`try/after`), a Phoenix PubSub
+        subscription to a per-record topic that changes during the process's life without
+        unsubscribing the old topic, an HTTP client connection not closed on every exit path.
 
         11. Dead code and stale comments — a comment describing behaviour the code no longer has,
         an unused `alias`/`import`, a pipeline whose final value is discarded.
@@ -150,10 +149,15 @@ reviews:
     - path: "lib/bike_brigade_web/live/**/*.ex"
       instructions: >-
         LiveView specifics. Blocking work in `mount/3` or `handle_event/3` blocks the socket —
-        use `start_async`/`assign_async` or a supervised Task. Every subscription in `mount`
-        needs a matching teardown (or rely on process exit if truly scoped to the LV). Flag
-        `handle_info/2` clauses lacking a catch-all that logs unexpected messages when the
-        process subscribes to external topics.
+        use `start_async`/`assign_async` or a supervised Task. PubSub subscriptions end when the
+        LiveView process exits; never ask for an unsubscribe in `terminate/2`. Flag a subscribe
+        the PR adds outside `if connected?(socket)`, a subscribe in `handle_params/3` or
+        `handle_event/3` that can run more than once (each call adds a duplicate delivery), and
+        a per-record topic that changes without unsubscribing the old one. When the PR subscribes
+        a LiveView to a shared topic (`Delivery.subscribe/0`, `Messaging.subscribe/0`), flag a
+        `handle_info/2` with no final clause ignoring the events it does not handle — the first
+        unrelated broadcast crashes the view. Do not ask that clause to log (messages carry
+        rider PII) and do not flag it as a swallowed error.
 
     - path: "priv/repo/migrations/**"
       instructions: >-
