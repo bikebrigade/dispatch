@@ -38,10 +38,10 @@ case config_env() do
           status_callback_url: :local
     end
 
-    case System.get_env("MANDRILL_API_KEY") do
+    case System.get_env("RESEND_API_KEY") do
       api_key when is_binary(api_key) and api_key != "" ->
         config :bike_brigade, BikeBrigade.EmailService.Swoosh.Mailer,
-          adapter: Swoosh.Adapters.Mandrill,
+          adapter: Swoosh.Adapters.Resend,
           api_key: api_key
 
         config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.Swoosh
@@ -257,10 +257,10 @@ case config_env() do
     config :mailchimp,
       api_key: System.fetch_env!("MAILCHIMP_API_KEY")
 
-    # EmailService (Mailchimp Transactional, aka Mandrill)
+    # EmailService (Resend)
     config :bike_brigade, BikeBrigade.EmailService.Swoosh.Mailer,
-      adapter: Swoosh.Adapters.Mandrill,
-      api_key: System.fetch_env!("MANDRILL_API_KEY")
+      adapter: Swoosh.Adapters.Resend,
+      api_key: System.fetch_env!("RESEND_API_KEY")
 
   _ ->
     nil
