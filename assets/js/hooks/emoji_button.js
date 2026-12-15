@@ -2,9 +2,13 @@ import { EmojiButton as emojiButton } from '@joeattardi/emoji-button';
 
 const EmojiButton = {
   mounted() {
-    const picker = new emojiButton({zIndex: 100});
+    // Picker lives in body; stop its clicks reaching LiveView's phx-click-away.
+    this.pickerRoot = document.body.appendChild(document.createElement("div"));
+    this.pickerRoot.onclick = e => e.stopPropagation();
+
+    const picker = this.picker = new emojiButton({zIndex: 100, rootElement: this.pickerRoot});
     const inputEl = document.querySelector(`#${this.el.dataset.inputId}`);
-    if (inputEl === undefined) {
+    if (!inputEl) {
       console.warn("Input element for EmojiButton ", this.el.id, " not found. Emoji button disabled.")
       return;
     }
@@ -19,6 +23,12 @@ const EmojiButton = {
       inputEl.focus();
     });
     this.el.addEventListener("click", () => picker.togglePicker(this.el));
+  },
+
+  destroyed() {
+    if (this.picker.isPickerVisible()) this.picker.hidePicker();
+    this.picker.destroyPicker();
+    this.pickerRoot.remove();
   }
 
 };
