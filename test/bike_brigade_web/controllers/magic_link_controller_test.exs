@@ -21,7 +21,7 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
     conn = post(conn, ~p"/login/email", %{magic_link: %{email: String.upcase(user.email)}})
 
     assert html_response(conn, 200) =~ "we sent it a sign-in link"
-    assert Keyword.fetch!(wait_for_email(), :to) == user.email
+    assert Keyword.fetch!(wait_for_email(user.email), :to) == user.email
   end
 
   test "redirects back when email param is missing", %{conn: conn} do
@@ -57,23 +57,54 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
     assert html_response(conn, 200) =~ "That sign-in link is invalid or has expired."
   end
 
+  describe "rate limits" do
+    test "refuses a sixth request for one address, known or not", %{conn: conn, user: user} do
+      for email <- [user.email, "rate-limited-nobody@example.com"] do
+        conn = put_req_header(conn, "fly-client-ip", "203.0.113.1")
+
+        for _ <- 1..5 do
+          conn = post(conn, ~p"/login/email", %{magic_link: %{email: email}})
+          assert html_response(conn, 200) =~ "we sent it a sign-in link"
+        end
+
+        conn = post(conn, ~p"/login/email", %{magic_link: %{email: String.upcase(email)}})
+        assert redirected_to(conn) == ~p"/login/email"
+        assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Too many attempts"
+      end
+    end
+
+    test "refuses a client after twenty requests", %{conn: conn} do
+      conn = put_req_header(conn, "fly-client-ip", "203.0.113.2")
+
+      for n <- 1..20 do
+        conn = post(conn, ~p"/login/email", %{magic_link: %{email: "rider#{n}@example.com"}})
+        assert html_response(conn, 200) =~ "we sent it a sign-in link"
+      end
+
+      conn = post(conn, ~p"/login/email", %{magic_link: %{email: "rider21@example.com"}})
+      assert redirected_to(conn) == ~p"/login/email"
+    end
+  end
+
   defp request_token(conn, user) do
     post(conn, ~p"/login/email", %{magic_link: %{email: user.email}})
 
     [_, token] =
-      Regex.run(~r{/login/email/([\w-]+)}, Keyword.fetch!(wait_for_email(), :text_body))
+      Regex.run(~r{/login/email/([\w-]+)}, Keyword.fetch!(wait_for_email(user.email), :text_body))
 
     token
   end
 
-  defp wait_for_email(attempts \\ 50) do
-    case FakeEmailService.last_message() do
+  # The email is sent from a task, so it may arrive after the request returns.
+  # Fixture emails are unique, so matching the recipient ignores other tests' emails.
+  defp wait_for_email(address, attempts \\ 50) do
+    case FakeEmailService.last_message_to(address) do
       nil when attempts > 0 ->
         Process.sleep(10)
-        wait_for_email(attempts - 1)
+        wait_for_email(address, attempts - 1)
 
       nil ->
-        flunk("no email was sent")
+        flunk("no email was sent to #{address}")
 
       email ->
         email

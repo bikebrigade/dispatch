@@ -169,4 +169,19 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
     |> Floki.attribute("content")
     |> hd()
   end
+
+  describe "login rate limits" do
+    test "refuses an eleventh attempt for one phone number, however it's written", %{conn: conn} do
+      conn = put_req_header(conn, "fly-client-ip", "203.0.113.3")
+
+      for _ <- 1..10 do
+        conn = post(conn, ~p"/login", %{login: %{phone: "6475550100", token_attempt: "000000"}})
+        refute Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Too many attempts"
+      end
+
+      conn = post(conn, ~p"/login", %{login: %{phone: "(647) 555-0100", token_attempt: "000000"}})
+      assert redirected_to(conn) == ~p"/login"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Too many attempts"
+    end
+  end
 end

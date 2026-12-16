@@ -5,6 +5,28 @@ defmodule BikeBrigadeWeb.MagicLinkController do
   alias BikeBrigade.Accounts.User
   alias BikeBrigade.MagicLinkMessenger
   alias BikeBrigadeWeb.AuthenticationController
+  alias BikeBrigadeWeb.Plugs.RateLimit
+
+  # Known and unknown addresses count the same, so the limit reveals nothing about accounts
+  plug RateLimit,
+       [
+         name: :magic_link_ip,
+         limit: 20,
+         window: :timer.minutes(15),
+         key: &RateLimit.client_ip/1,
+         redirect_to: "/login/email"
+       ]
+       when action == :create
+
+  plug RateLimit,
+       [
+         name: :magic_link_email,
+         limit: 5,
+         window: :timer.minutes(15),
+         key: &__MODULE__.email_key/1,
+         redirect_to: "/login/email"
+       ]
+       when action == :create
 
   def new(conn, _params) do
     conn
@@ -44,6 +66,12 @@ defmodule BikeBrigadeWeb.MagicLinkController do
         |> redirect(to: ~p"/login/email")
     end
   end
+
+  @doc false
+  def email_key(%Plug.Conn{params: %{"magic_link" => %{"email" => email}}}) when is_binary(email),
+    do: email |> String.trim() |> String.downcase()
+
+  def email_key(%Plug.Conn{}), do: nil
 
   defp email_form(), do: Phoenix.Component.to_form(%{"email" => ""}, as: :magic_link)
 end

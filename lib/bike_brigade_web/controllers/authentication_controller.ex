@@ -5,6 +5,8 @@ defmodule BikeBrigadeWeb.AuthenticationController do
 
   alias BikeBrigade.Accounts
   alias BikeBrigade.AuthenticationMessenger
+  alias BikeBrigade.EctoPhoneNumber
+  alias BikeBrigadeWeb.Plugs.RateLimit
 
   defmodule Login do
     use BikeBrigade.Schema
@@ -35,6 +37,27 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       end)
     end
   end
+
+  # Counts both texting a code and guessing one
+  plug RateLimit,
+       [
+         name: :login_ip,
+         limit: 30,
+         window: :timer.minutes(15),
+         key: &RateLimit.client_ip/1,
+         redirect_to: "/login"
+       ]
+       when action == :login
+
+  plug RateLimit,
+       [
+         name: :login_phone,
+         limit: 10,
+         window: :timer.minutes(15),
+         key: &__MODULE__.phone_key/1,
+         redirect_to: "/login"
+       ]
+       when action == :login
 
   def show(conn, %{"login" => attrs}) do
     case Login.validate_phone(attrs) do
@@ -176,6 +199,17 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       conn
     end
   end
+
+  @doc false
+  def phone_key(%Plug.Conn{params: %{"login" => %{"phone" => phone}}}) when is_binary(phone) do
+    # Normalize so "416-555-0100" and "(416) 555 0100" share a counter
+    case EctoPhoneNumber.Canadian.cast(phone) do
+      {:ok, e164} -> e164
+      {:error, _} -> String.trim(phone)
+    end
+  end
+
+  def phone_key(%Plug.Conn{}), do: nil
 
   defp signed_in_path(_conn), do: "/"
 

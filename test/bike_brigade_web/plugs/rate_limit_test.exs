@@ -1,0 +1,27 @@
+defmodule BikeBrigadeWeb.Plugs.RateLimitTest do
+  use ExUnit.Case, async: true
+
+  import Plug.Test, only: [conn: 2]
+  import Plug.Conn, only: [put_req_header: 3]
+
+  alias BikeBrigadeWeb.Plugs.RateLimit
+
+  defp client_ip(header) do
+    conn(:post, "/login")
+    |> put_req_header("fly-client-ip", header)
+    |> RateLimit.client_ip()
+  end
+
+  test "counts IPv6 clients by their /64" do
+    assert client_ip("2001:db8:1:2:aaaa::1") == client_ip("2001:db8:1:2:bbbb::9")
+    refute client_ip("2001:db8:1:2::1") == client_ip("2001:db8:1:3::1")
+  end
+
+  test "counts IPv4 clients by address" do
+    refute client_ip("203.0.113.1") == client_ip("203.0.113.2")
+  end
+
+  test "falls back to the connection's address without the Fly header" do
+    assert RateLimit.client_ip(conn(:post, "/login")) == {127, 0, 0, 1}
+  end
+end
