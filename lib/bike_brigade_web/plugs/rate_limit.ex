@@ -46,10 +46,7 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
       key ->
         now = System.system_time(:millisecond)
 
-        # Keys come from request params, so store a fixed-size digest rather than the value
-        digest = :crypto.hash(:sha256, :erlang.term_to_binary(key))
-
-        case RateLimiter.hit({opts.name, digest}, opts.limit, opts.window, now) do
+        case RateLimiter.hit({opts.name, key}, opts.limit, opts.window, now) do
           :ok ->
             conn
 

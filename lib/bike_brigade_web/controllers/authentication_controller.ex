@@ -6,7 +6,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   alias BikeBrigade.Accounts
   alias BikeBrigade.AuthenticationMessenger
   alias BikeBrigade.EctoPhoneNumber
-  alias BikeBrigadeWeb.Plugs.RateLimit
+  alias BikeBrigadeWeb.Plugs.{Backoff, RateLimit}
 
   defmodule Login do
     use BikeBrigade.Schema
@@ -51,10 +51,23 @@ defmodule BikeBrigadeWeb.AuthenticationController do
 
   plug RateLimit,
        [
-         name: :login_phone,
+         name: :login_client_phone,
          limit: 10,
          window: :timer.minutes(15),
+         key: &__MODULE__.client_phone_key/1,
+         redirect_to: "/login"
+       ]
+       when action == :login
+
+  # Slows guessing from many addresses without letting them lock a rider out
+  plug Backoff,
+       [
+         name: :login_phone,
          key: &__MODULE__.phone_key/1,
+         free: 3,
+         base: :timer.seconds(2),
+         max: :timer.minutes(1),
+         reset: :timer.minutes(15),
          redirect_to: "/login"
        ]
        when action == :login
@@ -210,6 +223,14 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   end
 
   def phone_key(%Plug.Conn{}), do: nil
+
+  @doc false
+  def client_phone_key(conn) do
+    case phone_key(conn) do
+      nil -> nil
+      phone -> {RateLimit.client_ip(conn), phone}
+    end
+  end
 
   defp signed_in_path(_conn), do: "/"
 

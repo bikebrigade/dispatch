@@ -42,4 +42,41 @@ defmodule BikeBrigade.RateLimiterTest do
     RateLimiter.delete_expired(now + @window)
     assert RateLimiter.hit(key, 1, @window, now) == :ok
   end
+
+  describe "backoff/3" do
+    @backoff %{free: 2, base: 1_000, max: 60_000, reset: 900_000}
+
+    test "refuses an attempt that comes before the wait is over" do
+      key = {:rate_limiter_test, "backoff"}
+
+      assert RateLimiter.backoff(key, 0, @backoff) == :ok
+      assert RateLimiter.backoff(key, 1, @backoff) == :ok
+      assert RateLimiter.backoff(key, 500, @backoff) == {:error, {:wait, 501}}
+      assert RateLimiter.backoff(key, 1_001, @backoff) == :ok
+    end
+
+    test "lets only one of many concurrent attempts through once the free ones are used" do
+      key = {:rate_limiter_test, "concurrent backoff"}
+      opts = %{@backoff | free: 0}
+
+      results =
+        1..200
+        |> Task.async_stream(fn _ -> RateLimiter.backoff(key, 0, opts) end)
+        |> Enum.map(fn {:ok, result} -> result end)
+
+      assert Enum.count(results, &(&1 == :ok)) == 1
+    end
+
+    test "delete_expired removes backoff state after reset" do
+      key = {:rate_limiter_test, "backoff expiry"}
+      opts = %{@backoff | free: 0, reset: 5_000}
+
+      assert RateLimiter.backoff(key, 1_000, opts) == :ok
+      RateLimiter.delete_expired(5_999)
+      assert {:error, {:wait, _}} = RateLimiter.backoff(key, 1_500, opts)
+
+      RateLimiter.delete_expired(6_000)
+      assert RateLimiter.backoff(key, 1_500, opts) == :ok
+    end
+  end
 end

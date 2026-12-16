@@ -171,17 +171,36 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
   end
 
   describe "login rate limits" do
-    test "refuses an eleventh attempt for one phone number, however it's written", %{conn: conn} do
-      conn = put_req_header(conn, "fly-client-ip", "203.0.113.3")
+    test "makes a phone number wait after three attempts, from any address, however it's written",
+         %{conn: conn} do
+      for n <- 1..3 do
+        conn =
+          conn
+          |> put_req_header("fly-client-ip", "203.0.113.#{n}")
+          |> post(~p"/login", %{login: %{phone: "6475550100", token_attempt: "000000"}})
 
-      for _ <- 1..10 do
-        conn = post(conn, ~p"/login", %{login: %{phone: "6475550100", token_attempt: "000000"}})
         refute Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Too many attempts"
       end
 
-      conn = post(conn, ~p"/login", %{login: %{phone: "(647) 555-0100", token_attempt: "000000"}})
+      conn =
+        conn
+        |> put_req_header("fly-client-ip", "203.0.113.4")
+        |> post(~p"/login", %{login: %{phone: "(647) 555-0100", token_attempt: "000000"}})
+
       assert redirected_to(conn) == ~p"/login"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Too many attempts"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Please wait 2 seconds"
+    end
+
+    test "counts one address's attempts on a phone number apart from other addresses'" do
+      conn = fn ip ->
+        build_conn()
+        |> put_req_header("fly-client-ip", ip)
+        |> Map.put(:params, %{"login" => %{"phone" => "6475550100"}})
+      end
+
+      key = &BikeBrigadeWeb.AuthenticationController.client_phone_key/1
+      assert key.(conn.("203.0.113.5")) == key.(conn.("203.0.113.5"))
+      refute key.(conn.("203.0.113.5")) == key.(conn.("203.0.113.6"))
     end
   end
 end
