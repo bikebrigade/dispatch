@@ -47,7 +47,7 @@ defmodule BikeBrigade.MagicLinkMessenger do
     token = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
     Process.send_after(self(), {:expire, token}, @expires_in)
 
-    Task.start(fn ->
+    Task.Supervisor.start_child(BikeBrigade.TaskSupervisor, fn ->
       case send_email(user, token) do
         :ok ->
           :ok

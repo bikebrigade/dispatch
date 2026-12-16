@@ -21,8 +21,9 @@ defmodule BikeBrigade.EmailService.FakeEmailService do
     GenServer.call(__MODULE__, {:send_email, email})
   end
 
-  def last_message() do
-    GenServer.call(__MODULE__, :last_message)
+  @doc "The most recent email sent to `address`, or nil"
+  def last_message_to(address) do
+    GenServer.call(__MODULE__, {:last_message_to, address})
   end
 
   @impl GenServer
@@ -32,6 +33,7 @@ defmodule BikeBrigade.EmailService.FakeEmailService do
     {:reply, :ok, [email | emails_sent]}
   end
 
-  def handle_call(:last_message, _from, []), do: {:reply, nil, []}
-  def handle_call(:last_message, _from, [last | _] = emails_sent), do: {:reply, last, emails_sent}
+  def handle_call({:last_message_to, address}, _from, emails_sent) do
+    {:reply, Enum.find(emails_sent, &(Keyword.fetch!(&1, :to) == address)), emails_sent}
+  end
 end

@@ -10,6 +10,8 @@ defmodule BikeBrigade.Application do
 
     children =
       [
+        # Before Horde, so it outlives the MagicLinkMessenger that starts tasks on it
+        {Task.Supervisor, name: BikeBrigade.TaskSupervisor},
         # Set up Clustering
         {Cluster.Supervisor, [topologies, [name: BikeBrigade.ClusterSupervisor]]},
         {Horde.Registry, [name: BikeBrigade.HordeRegistry, keys: :unique, members: :auto]},

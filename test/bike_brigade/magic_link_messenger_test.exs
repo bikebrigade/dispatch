@@ -11,14 +11,14 @@ defmodule BikeBrigade.MagicLinkMessengerTest do
   test "emails the user a sign-in link", %{user: user} do
     :ok = MagicLinkMessenger.send_link(user)
 
-    email = wait_for_email()
+    email = wait_for_email(user.email)
     assert Keyword.fetch!(email, :to) == user.email
     assert Keyword.fetch!(email, :text_body) =~ "/login/email/#{token_from(email)}"
   end
 
   test "a token can only be consumed once", %{user: user} do
     :ok = MagicLinkMessenger.send_link(user)
-    token = token_from(wait_for_email())
+    token = token_from(wait_for_email(user.email))
 
     assert MagicLinkMessenger.consume_token(token) == {:ok, user.id}
     assert MagicLinkMessenger.consume_token(token) == {:error, :token_invalid}
@@ -26,7 +26,7 @@ defmodule BikeBrigade.MagicLinkMessengerTest do
 
   test "an expired token can't be consumed", %{user: user} do
     :ok = MagicLinkMessenger.send_link(user)
-    token = token_from(wait_for_email())
+    token = token_from(wait_for_email(user.email))
 
     send(GenServer.whereis(MagicLinkMessenger.name()), {:expire, token})
 
@@ -42,16 +42,16 @@ defmodule BikeBrigade.MagicLinkMessengerTest do
     token
   end
 
-  # send_link spawns a Task to actually send the email, so last_message may
-  # not be populated the instant send_link returns
-  defp wait_for_email(attempts \\ 50) do
-    case FakeEmailService.last_message() do
+  # The email is sent from a task, so it may arrive after the request returns.
+  # Fixture emails are unique, so matching the recipient ignores other tests' emails.
+  defp wait_for_email(address, attempts \\ 50) do
+    case FakeEmailService.last_message_to(address) do
       nil when attempts > 0 ->
         Process.sleep(10)
-        wait_for_email(attempts - 1)
+        wait_for_email(address, attempts - 1)
 
       nil ->
-        flunk("no email was sent")
+        flunk("no email was sent to #{address}")
 
       email ->
         email
