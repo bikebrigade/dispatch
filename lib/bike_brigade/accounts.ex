@@ -64,8 +64,7 @@ defmodule BikeBrigade.Accounts do
   def get_user_by_email(email) when is_binary(email) do
     query =
       from u in User,
-        where: fragment("lower(?)", u.email) == ^String.downcase(String.trim(email)),
-        limit: 1
+        where: fragment("lower(?)", u.email) == ^String.downcase(String.trim(email))
 
     Repo.one(query)
   end
