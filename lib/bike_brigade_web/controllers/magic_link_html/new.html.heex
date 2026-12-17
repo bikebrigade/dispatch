@@ -1,0 +1,15 @@
+<.login_card flash={@flash}>
+  <p :if={@sent} role="notice" class="text-sm text-base-content">
+    If an account uses that email, we sent it a sign-in link.
+    It works once and expires in 15 minutes.
+  </p>
+
+  <.simple_form :if={!@sent} for={@form} id="magic-link-form" action={~p"/login/email"}>
+    <.input type="email" field={@form[:email]} label="Email" autocomplete="email" required />
+    <.button type="submit" class="w-full">Email me a sign-in link</.button>
+  </.simple_form>
+
+  <.link navigate={~p"/login"} class="mt-4 text-sm text-center link">
+    Sign in with your phone instead
+  </.link>
+</.login_card>

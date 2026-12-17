@@ -6,33 +6,50 @@ defmodule BikeBrigade.AuthenticationMessenger do
 
   use BikeBrigade.SingleGlobalGenServer, initial_state: %{}
 
+  alias BikeBrigade.AuthenticationMessenger.PendingCode
+
+  @expires_in :timer.seconds(60)
+  @max_attempt_bytes 32
+
   # Client
 
-  def generate_token(phone), do: generate_token(@name, phone)
+  @doc """
+  Texts a new code to `phone`, to be entered by the session that holds `login_id`.
 
-  def generate_token(pid, phone) do
-    GenServer.call(pid, {:generate_token, phone})
+  Codes are kept per session so nobody else can use, guess at or cancel them.
+  """
+  @spec generate_token(String.t(), String.t()) :: :ok | {:error, String.t()}
+  def generate_token(login_id, phone), do: generate_token(@name, login_id, phone)
+
+  @spec generate_token(GenServer.server(), String.t(), String.t()) :: :ok | {:error, String.t()}
+  def generate_token(pid, login_id, phone) do
+    GenServer.call(pid, {:generate_token, login_id, phone})
   end
 
-  def validate_token(phone, token_attempt), do: validate_token(@name, phone, token_attempt)
+  @doc "Checks a code entered by the session holding `login_id`, returning its phone number"
+  @spec validate_token(String.t() | nil, String.t()) ::
+          {:ok, String.t()} | {:error, :token_invalid | :token_expired}
+  def validate_token(login_id, token_attempt), do: validate_token(@name, login_id, token_attempt)
 
-  def validate_token(pid, phone, token_attempt) when is_binary(token_attempt) do
-    try do
-      validate_token(pid, phone, String.to_integer(token_attempt))
-    rescue
-      # String.to_integer throws when the string is invalid
-      ArgumentError -> {:error, :token_invalid}
-    end
+  @spec validate_token(GenServer.server(), String.t() | nil, String.t()) ::
+          {:ok, String.t()} | {:error, :token_invalid | :token_expired}
+  def validate_token(_pid, nil, _token_attempt), do: {:error, :token_expired}
+
+  # Request params can be megabytes; keep them out of the shared process
+  def validate_token(_pid, _login_id, token_attempt)
+      when is_binary(token_attempt) and byte_size(token_attempt) > @max_attempt_bytes,
+      do: {:error, :token_invalid}
+
+  def validate_token(pid, login_id, token_attempt) when is_binary(token_attempt) do
+    GenServer.call(pid, {:validate_token, login_id, token_attempt})
   end
 
-  def validate_token(pid, phone, token_attempt) do
-    GenServer.call(pid, {:validate_token, phone, token_attempt})
-  end
+  @spec clear_token(String.t()) :: :ok
+  def clear_token(login_id), do: clear_token(@name, login_id)
 
-  def clear_token(phone), do: clear_token(@name, phone)
-
-  def clear_token(pid, phone) do
-    GenServer.cast(pid, {:clear, phone})
+  @spec clear_token(GenServer.server(), String.t()) :: :ok
+  def clear_token(pid, login_id) do
+    GenServer.cast(pid, {:clear, login_id})
   end
 
   if Mix.env() == :test do
@@ -51,35 +68,33 @@ defmodule BikeBrigade.AuthenticationMessenger do
   end
 
   @impl GenServer
-  def handle_call({:generate_token, phone}, _from, state) do
+  def handle_call({:generate_token, login_id, phone}, _from, state) do
     # Generate a 6 digit token
-    token = :rand.uniform(899_999) + 100_000
+    code = :rand.uniform(899_999) + 100_000
 
-    case send_message(phone, token) do
+    case send_message(phone, code) do
       {:ok, _msg} ->
-        Process.send_after(self(), {:expire, phone}, 60000)
-        {:reply, :ok, Map.put(state, phone, token)}
+        Process.send_after(self(), {:expire, login_id}, @expires_in)
+        {:reply, :ok, Map.put(state, login_id, %PendingCode{phone: phone, code: code})}
 
       {:error, error} ->
         {:reply, {:error, "Twilio error: #{error}"}, state}
     end
   end
 
-  def handle_call({:validate_token, phone, token_attempt}, _from, state) do
-    # TODO refactor
-    if !dev?() do
-      unless Map.has_key?(state, phone) do
-        {:reply, {:error, :token_expired}, state}
-      else
-        if token_attempt == Map.get(state, phone) do
-          {:reply, :ok, state}
-        else
-          {:reply, {:error, :token_invalid}, state}
-        end
-      end
-    else
-      {:reply, :ok, state}
-    end
+  def handle_call({:validate_token, login_id, token_attempt}, _from, state) do
+    pending = Map.get(state, login_id)
+
+    # In dev any code works, as long as one was sent to this session
+    {reply, next} =
+      if dev?() and pending != nil,
+        do: {{:ok, pending.phone}, nil},
+        else: PendingCode.check(pending, token_attempt)
+
+    state =
+      if next == nil, do: Map.delete(state, login_id), else: Map.put(state, login_id, next)
+
+    {:reply, reply, state}
   end
 
   if Mix.env() == :test do
@@ -90,13 +105,13 @@ defmodule BikeBrigade.AuthenticationMessenger do
   end
 
   @impl GenServer
-  def handle_info({:expire, phone}, state) do
-    {:noreply, Map.delete(state, phone)}
+  def handle_info({:expire, login_id}, state) do
+    {:noreply, Map.delete(state, login_id)}
   end
 
   @impl GenServer
-  def handle_cast({:clear, phone}, state) do
-    {:noreply, Map.delete(state, phone)}
+  def handle_cast({:clear, login_id}, state) do
+    {:noreply, Map.delete(state, login_id)}
   end
 
   defp send_message(phone, token) do

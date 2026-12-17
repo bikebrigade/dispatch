@@ -1,6 +1,7 @@
 defmodule BikeBrigadeWeb.AuthenticationControllerTest do
   use BikeBrigadeWeb.ConnCase
   alias BikeBrigade.Accounts
+  alias BikeBrigade.AuthenticationMessenger
 
   describe "login" do
     setup do
@@ -35,7 +36,7 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
     test "errors when you send an invalid token", %{conn: conn, user: user} do
       conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
 
-      token = Map.get(BikeBrigade.AuthenticationMessenger.get_state(), user.phone)
+      token = code_for(conn)
       conn = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: "not a token"}})
 
       assert redirected_to(conn) == ~p"/login?login[phone]=#{user.phone}"
@@ -43,12 +44,12 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
       assert html_response(conn, 200) =~ "Access code is invalid. Please try again."
 
       # Token is not regenerated after error
-      assert Map.get(BikeBrigade.AuthenticationMessenger.get_state(), user.phone) == token
+      assert code_for(conn) == token
     end
 
     test "logs you in with valid token", %{conn: conn, user: user} do
       conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
-      token = Map.get(BikeBrigade.AuthenticationMessenger.get_state(), user.phone)
+      token = code_for(conn)
       conn = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: token}})
       assert redirected_to(conn) == ~p"/"
 
@@ -66,7 +67,7 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
         |> enable_csrf_protection()
         |> post(~p"/login", %{_csrf_token: login_csrf_token, login: %{phone: user.phone}})
 
-      token = Map.fetch!(BikeBrigade.AuthenticationMessenger.get_state(), user.phone)
+      token = code_for(conn)
       token_csrf = csrf_token(conn)
 
       conn =
@@ -101,7 +102,8 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
     } do
       conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
       stale_csrf_token = csrf_token(conn)
-      token = Map.fetch!(BikeBrigade.AuthenticationMessenger.get_state(), user.phone)
+      login_id = get_session(conn, :login_id)
+      token = code_for(conn)
 
       # The form can outlive its session cookie (expiry or a login/logout in another tab).
       conn =
@@ -114,7 +116,7 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
 
       assert redirected_to(conn, 303) == ~p"/login"
       refute get_session(conn, :user_id)
-      assert Map.fetch!(BikeBrigade.AuthenticationMessenger.get_state(), user.phone) == token
+      assert to_string(Map.fetch!(AuthenticationMessenger.get_state(), login_id).code) == token
 
       conn = conn |> recycle() |> enable_csrf_protection() |> get(~p"/login")
       assert html_response(conn, 200) =~ "Your login page expired. Please try again."
@@ -151,10 +153,90 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
 
     test "lets you cancel a login", %{conn: conn, user: user} do
       conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
-      conn = delete(conn, ~p"/login", %{phone: user.phone})
+      login_id = get_session(conn, :login_id)
+
+      conn = delete(conn, ~p"/login")
       assert redirected_to(conn) == ~p"/login"
-      assert Map.get(BikeBrigade.AuthenticationMessenger.get_state(), user.phone) == nil
+      refute Map.has_key?(AuthenticationMessenger.get_state(), login_id)
     end
+
+    test "a code works once", %{conn: conn, user: user} do
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
+      login_id = get_session(conn, :login_id)
+
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: code_for(conn)}})
+      assert redirected_to(conn) == ~p"/"
+      refute Map.has_key?(AuthenticationMessenger.get_state(), login_id)
+    end
+
+    test "only the session that asked for a code can use it", %{conn: conn, user: user} do
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
+      code = code_for(conn)
+
+      other =
+        build_conn()
+        |> post(~p"/login", %{login: %{phone: user.phone, token_attempt: to_string(code)}})
+
+      assert redirected_to(other) == ~p"/login"
+      refute get_session(other, :user_id)
+
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: code}})
+      assert get_session(conn, :user_id) == user.id
+    end
+
+    test "a huge code is refused without touching the code messenger", %{conn: conn, user: user} do
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
+      code = code_for(conn)
+      messenger = GenServer.whereis(AuthenticationMessenger.name())
+
+      huge = String.duplicate("1", 2_000_000)
+      result = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: huge}})
+
+      assert redirected_to(result) =~ ~p"/login"
+      assert GenServer.whereis(AuthenticationMessenger.name()) == messenger
+
+      # Refused before reaching the messenger, so it doesn't use up a guess
+      assert %{wrong_attempts: 0} =
+               Map.fetch!(AuthenticationMessenger.get_state(), get_session(conn, :login_id))
+
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: code}})
+      assert get_session(conn, :user_id) == user.id
+    end
+
+    test "five wrong codes use up the code", %{conn: conn, user: user} do
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
+      code = code_for(conn)
+
+      for _ <- 1..5 do
+        post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: "000000"}})
+      end
+
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: code}})
+      assert redirected_to(conn) == ~p"/login"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "expired"
+    end
+
+    test "someone else asking for codes doesn't stop a rider signing in", %{
+      conn: conn,
+      user: user
+    } do
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
+      code = code_for(conn)
+
+      for n <- 1..6 do
+        build_conn()
+        |> put_req_header("fly-client-ip", "203.0.113.#{20 + n}")
+        |> post(~p"/login", %{login: %{phone: user.phone}})
+      end
+
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: code}})
+      assert get_session(conn, :user_id) == user.id
+    end
+  end
+
+  defp code_for(conn) do
+    Map.fetch!(AuthenticationMessenger.get_state(), get_session(conn, :login_id)).code
+    |> to_string()
   end
 
   defp enable_csrf_protection(conn) do
@@ -168,5 +250,64 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
     |> Floki.find("meta[name=csrf-token]")
     |> Floki.attribute("content")
     |> hd()
+  end
+
+  describe "login rate limits" do
+    test "makes a phone number wait after three codes, from any address, however it's written",
+         %{conn: conn} do
+      for n <- 1..3 do
+        conn =
+          conn
+          |> put_req_header("fly-client-ip", "203.0.113.#{n}")
+          |> post(~p"/login", %{login: %{phone: "6475550100"}})
+
+        assert html_response(conn, 200) =~ "We can&#39;t find your number"
+      end
+
+      conn =
+        conn
+        |> put_req_header("fly-client-ip", "203.0.113.4")
+        |> post(~p"/login", %{login: %{phone: "(647) 555-0100"}})
+
+      assert redirected_to(conn) == ~p"/login"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Please wait"
+    end
+
+    test "checking codes doesn't count toward the phone backoff", %{conn: conn} do
+      for _ <- 1..5 do
+        conn = post(conn, ~p"/login", %{login: %{phone: "6475550100", token_attempt: "000000"}})
+        assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "expired"
+      end
+    end
+
+    test "numbers that don't parse don't share a backoff", %{conn: conn} do
+      for n <- 1..5 do
+        conn =
+          conn
+          |> put_req_header("fly-client-ip", "203.0.113.#{30 + n}")
+          |> post(~p"/login", %{login: %{phone: "not a number"}})
+
+        assert html_response(conn, 200) =~ "not a number"
+      end
+    end
+
+    test "limits one address to ten codes for one number", %{conn: conn} do
+      conn = put_req_header(conn, "fly-client-ip", "203.0.113.10")
+
+      # The backoff refuses most of these, but each still counts toward the limit
+      for _ <- 1..10 do
+        post(conn, ~p"/login", %{login: %{phone: "6475550100"}})
+      end
+
+      conn = post(conn, ~p"/login", %{login: %{phone: "6475550100"}})
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "a few minutes"
+
+      other =
+        build_conn()
+        |> put_req_header("fly-client-ip", "203.0.113.11")
+        |> post(~p"/login", %{login: %{phone: "6475550100"}})
+
+      refute (Phoenix.Flash.get(other.assigns.flash, :error) || "") =~ "a few minutes"
+    end
   end
 end
