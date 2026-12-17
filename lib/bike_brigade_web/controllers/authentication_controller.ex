@@ -38,7 +38,8 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
-  # Counts both texting a code and guessing one
+  # Wrong codes are capped per session by AuthenticationMessenger, so the
+  # per-phone limits below count only requests that text a code
   plug RateLimit,
        [
          name: :login_ip,
@@ -59,7 +60,8 @@ defmodule BikeBrigadeWeb.AuthenticationController do
        ]
        when action == :login
 
-  # Slows guessing from many addresses without letting them lock a rider out
+  # Slows texting one number from many addresses; checking a code doesn't count.
+  # Someone taking every slot first can still delay a rider's code.
   plug Backoff,
        [
          name: :login_phone,
@@ -94,9 +96,9 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   end
 
   def login(conn, %{"login" => %{"phone" => phone, "token_attempt" => token_attempt}})
-      when not is_nil(token_attempt) do
-    case AuthenticationMessenger.validate_token(phone, token_attempt) do
-      :ok ->
+      when is_binary(token_attempt) do
+    case AuthenticationMessenger.validate_token(get_session(conn, :login_id), token_attempt) do
+      {:ok, phone} ->
         user = Accounts.get_user_by_phone(phone)
 
         conn
@@ -117,11 +119,15 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   end
 
   def login(conn, %{"login" => %{"phone" => phone}}) do
+    login_id = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
+
     with {:ok, login} <- Login.validate_phone(%{"phone" => phone}),
-         :ok <- AuthenticationMessenger.generate_token(login.phone) do
+         :ok <- AuthenticationMessenger.generate_token(login_id, login.phone) do
       changeset = Ecto.Changeset.change(login)
 
       conn
+      |> clear_pending_code()
+      |> put_session(:login_id, login_id)
       |> render("show.html", state: :token, changeset: changeset, layout: false)
     else
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -135,11 +141,18 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
-  def cancel(conn, %{"phone" => phone}) do
-    AuthenticationMessenger.clear_token(phone)
-
+  def cancel(conn, _params) do
     conn
+    |> clear_pending_code()
     |> redirect(to: ~p"/login")
+  end
+
+  defp clear_pending_code(conn) do
+    if login_id = get_session(conn, :login_id) do
+      AuthenticationMessenger.clear_token(login_id)
+    end
+
+    delete_session(conn, :login_id)
   end
 
   @doc "Set the session token and live socket for the user"
@@ -214,17 +227,24 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   end
 
   @doc false
+  @spec phone_key(Plug.Conn.t()) :: String.t() | nil
+  def phone_key(%Plug.Conn{params: %{"login" => %{"token_attempt" => attempt}}})
+      when is_binary(attempt),
+      do: nil
+
   def phone_key(%Plug.Conn{params: %{"login" => %{"phone" => phone}}}) when is_binary(phone) do
-    # Normalize so "416-555-0100" and "(416) 555 0100" share a counter
+    # Normalize so "416-555-0100" and "(416) 555 0100" share a counter. A number
+    # that doesn't parse texts nothing, so there's nothing to count.
     case EctoPhoneNumber.Canadian.cast(phone) do
       {:ok, e164} -> e164
-      {:error, _} -> String.trim(phone)
+      {:error, _} -> nil
     end
   end
 
   def phone_key(%Plug.Conn{}), do: nil
 
   @doc false
+  @spec client_phone_key(Plug.Conn.t()) :: {:inet.ip_address() | String.t(), String.t()} | nil
   def client_phone_key(conn) do
     case phone_key(conn) do
       nil -> nil

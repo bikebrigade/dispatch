@@ -18,7 +18,7 @@ defmodule BikeBrigade.Backoff do
         }
 
   @type opts :: %{
-          free: non_neg_integer(),
+          free: pos_integer(),
           base: pos_integer(),
           max: pos_integer(),
           reset: pos_integer()
@@ -36,7 +36,8 @@ defmodule BikeBrigade.Backoff do
       when now_ms < expires_at,
       do: {:ok, allow(attempts + 1, now_ms, opts)}
 
-  def attempt(_expired_or_nil, now_ms, opts), do: {:ok, allow(1, now_ms, opts)}
+  def attempt(%__MODULE__{}, now_ms, opts), do: {:ok, allow(1, now_ms, opts)}
+  def attempt(nil, now_ms, opts), do: {:ok, allow(1, now_ms, opts)}
 
   defp allow(attempts, now_ms, opts) do
     %__MODULE__{

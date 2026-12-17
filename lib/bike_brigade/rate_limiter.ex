@@ -2,8 +2,8 @@ defmodule BikeBrigade.RateLimiter do
   @moduledoc """
   Fixed-window request counters and exponential backoff state in ETS.
 
-  Callers read and write the table directly, so a hit never waits on this
-  process. The process only owns the table and deletes expired windows.
+  Callers read and write the table directly, so a request never waits on this
+  process. The process only owns the table and deletes expired entries.
 
   Counters live on each node, so with N nodes a client may get up to N times
   the limit.
