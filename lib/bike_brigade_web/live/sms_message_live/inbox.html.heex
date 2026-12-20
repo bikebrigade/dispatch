@@ -29,27 +29,27 @@
         {tab.count}
       </span>
     </.link>
-    <.button
-      id="new-message"
-      type="button"
-      phx-click="bulk"
-      size={:small}
-      aria-label="New message"
-      class="self-center sm:ml-auto"
-    >
-      <Heroicons.plus class="h-4 w-4 sm:mr-1" /><span class="hidden sm:inline">New</span>
-    </.button>
     <button
       id="use-classic-messaging"
       type="button"
       phx-click="use_classic_messaging"
       title="Switch back to the classic messages page"
       aria-label="Switch to classic view"
-      class="btn btn-ghost btn-sm self-center font-normal text-base-content/60"
+      class="btn btn-ghost btn-sm self-center font-normal text-base-content/60 sm:ml-auto"
     >
       <Heroicons.arrow_uturn_left class="h-4 w-4" />
       <span class="hidden sm:inline">Classic view</span>
     </button>
+    <.button
+      id="new-message"
+      type="button"
+      phx-click="bulk"
+      size={:small}
+      aria-label="New message"
+      class="self-center"
+    >
+      <Heroicons.plus class="h-4 w-4 sm:mr-1" /><span class="hidden sm:inline">New</span>
+    </.button>
   </nav>
   <%!-- isolate keeps the pane's drawers (z-10..30) below page-level overlays like the slideover --%>
   <div
@@ -195,7 +195,7 @@
     </section>
   </div>
   <.slideover :if={@modal} id="new-bulk-message" show on_cancel={JS.push("close_bulk")}>
-    <:title>New bulk message</:title>
+    <:title>New message</:title>
     <:subtitle>Each rider receives an individual message.</:subtitle>
     <.form
       for={@bulk_form}
