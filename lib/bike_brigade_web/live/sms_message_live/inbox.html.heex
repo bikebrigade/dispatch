@@ -83,7 +83,14 @@
           </div>
         <% else %>
           <h2 class="text-base font-semibold text-gray-900">Bulk messages</h2>
-          <.button id="new-bulk" type="button" phx-click="bulk" size={:small} class="mt-3">
+          <.button
+            id="new-bulk"
+            type="button"
+            phx-click="bulk"
+            phx-value-kind="bulk"
+            size={:small}
+            class="mt-3"
+          >
             <Heroicons.plus class="mr-2 h-4 w-4" />New bulk message
           </.button>
         <% end %>
@@ -195,7 +202,7 @@
     </section>
   </div>
   <.slideover :if={@modal} id="new-bulk-message" show on_cancel={JS.push("close_bulk")}>
-    <:title>New message</:title>
+    <:title>{@modal_title}</:title>
     <.form
       for={@bulk_form}
       id="inbox-bulk-form"
