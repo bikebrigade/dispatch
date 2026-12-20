@@ -91,6 +91,7 @@ defmodule BikeBrigade.Delivery.Program do
     |> validate_required([:name, :start_date])
     |> update_change(:short_code, &normalize_short_code/1)
     |> validate_length(:short_code, max: 5)
+    |> validate_length(:recipient_text_item, max: 255)
     |> foreign_key_constraint(:lead_id)
     |> cast_embed(:schedules)
     |> cast_assoc(:items)

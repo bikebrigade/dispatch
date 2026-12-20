@@ -22,9 +22,9 @@ defmodule BikeBrigadeWeb.DeliveryHelpersTest do
     end
   end
 
-  test "says food for a campaign without a program" do
-    assert DeliveryHelpers.sms_message(%Campaign{name: "Pop-up", program: nil}, @rider) ==
-             "Hi! I'm Cyndi 🚴. I have your food from Pop-up. Are you home?"
+  test "says food when the program's item is blank" do
+    assert DeliveryHelpers.sms_message(campaign("Community Fridge", ""), @rider) ==
+             "Hi! I'm Cyndi 🚴. I have your food from Community Fridge. Are you home?"
   end
 
   describe "sms_url/3" do
@@ -35,6 +35,18 @@ defmodule BikeBrigadeWeb.DeliveryHelpersTest do
                DeliveryHelpers.sms_url(campaign("Community Fridge"), @rider, task)
 
       assert URI.decode(body) =~ "I have your food from Community Fridge"
+    end
+
+    test "keeps reserved characters inside the body" do
+      task = %Task{dropoff_phone: "+16475551234", dropoff_name: "Pat"}
+
+      {:sms, url} =
+        DeliveryHelpers.sms_url(campaign("Fridge #4", "food & supplies"), @rider, task)
+
+      [_phone, query] = String.split(url, "?", parts: 2)
+
+      assert URI.decode_query(query)["body"] ==
+               "Hi! I'm Cyndi 🚴. I have your food & supplies from Fridge #4. Are you home?"
     end
   end
 end

@@ -13,7 +13,9 @@ defmodule BikeBrigadeWeb.DeliveryHelpers do
   def sms_url(_campaign, _rider, %Task{dropoff_phone: ""}), do: nil
 
   def sms_url(campaign, rider, task) do
-    {:sms, "#{task.dropoff_phone}?&body=#{URI.encode(sms_message(campaign, rider))}"}
+    # Encode reserved characters too, so an "&" or "#" in the message can't cut the body short.
+    body = URI.encode(sms_message(campaign, rider), &URI.char_unreserved?/1)
+    {:sms, "#{task.dropoff_phone}?&body=#{body}"}
   end
 
   @doc "The text a rider sends a recipient when they arrive with a delivery."

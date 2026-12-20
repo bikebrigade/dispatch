@@ -37,6 +37,29 @@ defmodule BikeBrigade.Delivery.ProgramTest do
     end
   end
 
+  describe "changeset/2 recipient_text_item" do
+    @base %{name: "Fort York Foodbank", start_date: ~D[2026-01-01]}
+
+    test "allows at most 255 characters, the size of its column" do
+      ok =
+        Program.changeset(
+          %Program{},
+          Map.put(@base, :recipient_text_item, String.duplicate("a", 255))
+        )
+
+      assert ok.valid?
+
+      too_long =
+        Program.changeset(
+          %Program{},
+          Map.put(@base, :recipient_text_item, String.duplicate("a", 256))
+        )
+
+      refute too_long.valid?
+      assert %{recipient_text_item: [_]} = errors_on(too_long)
+    end
+  end
+
   defp errors_on(changeset) do
     Ecto.Changeset.traverse_errors(changeset, fn {msg, _opts} -> msg end)
   end
