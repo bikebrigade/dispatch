@@ -320,6 +320,16 @@ defmodule BikeBrigadeWeb.MessagingInboxLiveTest do
       assert has_element?(view, "#inbox-bulk-form textarea[name='bulk_message[body]']", "")
     end
 
+    test "the New button opens the drawer from any tab", %{conn: conn} do
+      for tab <- ["all", "campaigns", "groups"] do
+        {:ok, view, _} = live(conn, ~p"/messages/inbox?tab=#{tab}")
+        refute has_element?(view, "#new-bulk-message")
+
+        view |> element("#new-message") |> render_click()
+        assert has_element?(view, "#new-bulk-message")
+      end
+    end
+
     test "closing a drawer opened from /messages/new drops it from the URL", %{conn: conn} do
       {:ok, view, _} = live(conn, ~p"/messages/inbox?tab=groups&compose=new")
       view |> element("#new-bulk-message a", "Cancel") |> render_click()

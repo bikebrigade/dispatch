@@ -29,13 +29,23 @@
         {tab.count}
       </span>
     </.link>
+    <.button
+      id="new-message"
+      type="button"
+      phx-click="bulk"
+      size={:small}
+      aria-label="New message"
+      class="self-center sm:ml-auto"
+    >
+      <Heroicons.plus class="h-4 w-4 sm:mr-1" /><span class="hidden sm:inline">New</span>
+    </.button>
     <button
       id="use-classic-messaging"
       type="button"
       phx-click="use_classic_messaging"
       title="Switch back to the classic messages page"
       aria-label="Switch to classic view"
-      class="btn btn-ghost btn-sm self-center font-normal text-base-content/60 sm:ml-auto"
+      class="btn btn-ghost btn-sm self-center font-normal text-base-content/60"
     >
       <Heroicons.arrow_uturn_left class="h-4 w-4" />
       <span class="hidden sm:inline">Classic view</span>
