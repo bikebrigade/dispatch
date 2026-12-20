@@ -29,6 +29,7 @@ defmodule BikeBrigade.Delivery.Program do
   schema "programs" do
     field :name, :string
     field :short_code, :string
+    field :recipient_text_item, :string
     field :contact_name, :string
     field :contact_email, :string
     field :contact_phone, BikeBrigade.EctoPhoneNumber.Canadian
@@ -70,6 +71,7 @@ defmodule BikeBrigade.Delivery.Program do
       :active,
       :name,
       :short_code,
+      :recipient_text_item,
       :contact_name,
       :contact_email,
       :contact_phone,

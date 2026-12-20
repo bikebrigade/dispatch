@@ -22,6 +22,13 @@
           help_text="Up to 5 letters, shown on the delivery sign-up map. Leave blank to use the program's initials."
         />
         <.input
+          type="text"
+          field={f[:recipient_text_item]}
+          label="What riders are delivering"
+          placeholder="food"
+          help_text="Fills the blank in the rider's text to recipients: &quot;I have your ___ from …&quot;. Leave blank for &quot;food&quot;, or try e.g. &quot;pet food&quot;."
+        />
+        <.input
           type="textarea"
           field={f[:campaign_blurb]}
           label="Campaign Blurb (please keep generic to be used on ongoing basis - 2 sentences)"
