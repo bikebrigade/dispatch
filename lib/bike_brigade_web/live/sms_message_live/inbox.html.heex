@@ -196,7 +196,6 @@
   </div>
   <.slideover :if={@modal} id="new-bulk-message" show on_cancel={JS.push("close_bulk")}>
     <:title>New message</:title>
-    <:subtitle>Each rider receives an individual message.</:subtitle>
     <.form
       for={@bulk_form}
       id="inbox-bulk-form"
