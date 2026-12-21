@@ -258,9 +258,15 @@ case config_env() do
       api_key: System.fetch_env!("MAILCHIMP_API_KEY")
 
     # EmailService (Resend)
+    resend_api_key =
+      case System.fetch_env!("RESEND_API_KEY") do
+        "" -> raise "environment variable RESEND_API_KEY is empty"
+        key -> key
+      end
+
     config :bike_brigade, BikeBrigade.EmailService.Swoosh.Mailer,
       adapter: Swoosh.Adapters.Resend,
-      api_key: System.fetch_env!("RESEND_API_KEY")
+      api_key: resend_api_key
 
   _ ->
     nil
