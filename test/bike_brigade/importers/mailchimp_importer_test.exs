@@ -133,5 +133,61 @@ defmodule BikeBrigade.Tasks.MailchimpImporterTest do
       r = Riders.get_rider_by_email(@member[:email_address])
       assert r.name == "Mortimus"
     end
+
+    test "reports a member whose email a user already has in another case and imports the rest" do
+      fixture(:user, %{email: "Dispatcher@Example.com"})
+      # FakeMailchimp keys members by :email, which @member leaves out
+      other =
+        Map.merge(@member, %{
+          id: "456",
+          email: "rick@example.com",
+          email_address: "rick@example.com"
+        })
+
+      other = put_in(other, [:merge_fields, :PHONEYUI_], "647-555-5556")
+      FakeMailchimp.add_members(@list_id, [@member, other])
+
+      assert {:ok, _} = MailchimpImporter.sync_riders()
+
+      assert Riders.get_rider_by_email(@member[:email_address]) == nil
+      assert Riders.get_rider_by_email("rick@example.com")
+      assert_slack_message("a user already has the email dispatcher@example.com")
+    end
+
+    test "reports a taken email for a member with an invalid address without stopping the sync" do
+      fixture(:user, %{email: "Dispatcher@Example.com"})
+      FakeMailchimp.add_members(@list_id, [put_in(@member, [:merge_fields, :TEXTYUI_3], "oops")])
+
+      assert {:ok, _} = MailchimpImporter.sync_riders()
+
+      assert Riders.get_rider_by_email(@member[:email_address]) == nil
+      assert_slack_message("a user already has the email dispatcher@example.com")
+    end
+
+    test "reports a member whose phone number a user already has" do
+      fixture(:user, %{phone: "+16475555555"})
+      FakeMailchimp.add_members(@list_id, [@member])
+
+      assert {:ok, _} = MailchimpImporter.sync_riders()
+
+      assert Riders.get_rider_by_email(@member[:email_address]) == nil
+      assert_slack_message("a user already has the phone number +16475555555")
+    end
+  end
+
+  # Slack messages are posted from a task, so they may arrive after the sync returns.
+  # FakeSlack keeps every test's calls, so match on text only this test's member produces.
+  defp assert_slack_message(text, attempts \\ 50) do
+    cond do
+      Enum.any?(FakeSlack.get_calls(), &(&1.body =~ text)) ->
+        :ok
+
+      attempts > 0 ->
+        Process.sleep(10)
+        assert_slack_message(text, attempts - 1)
+
+      true ->
+        flunk("no Slack message containing #{inspect(text)}")
+    end
   end
 end
