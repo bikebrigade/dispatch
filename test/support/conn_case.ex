@@ -53,9 +53,6 @@ defmodule BikeBrigadeWeb.ConnCase do
       wait_for_children(fn -> BikeBrigade.Presence.fetchers_pids() end)
     end)
 
-    # Sync tests share the default client address; async ones never run alongside them
-    unless tags[:async], do: :ets.delete_all_objects(BikeBrigade.RateLimiter)
-
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
 

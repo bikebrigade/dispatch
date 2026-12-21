@@ -7,7 +7,6 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   alias BikeBrigade.Accounts.User
   alias BikeBrigade.AuthenticationMessenger
   alias BikeBrigade.EctoPhoneNumber
-  alias BikeBrigadeWeb.Plugs.{Backoff, RateLimit}
 
   defmodule Login do
     use BikeBrigade.Schema
@@ -39,44 +38,8 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
-  # Wrong codes are capped per session by AuthenticationMessenger, and a session
-  # gets a code only by texting one, so these limits count only requests that text a code
-  plug RateLimit,
-       [
-         name: :login_ip,
-         limit: 30,
-         window: :timer.minutes(15),
-         key: &__MODULE__.client_ip_key/1,
-         on_reject: &__MODULE__.too_many_attempts/2
-       ]
-       when action == :login
-
-  plug RateLimit,
-       [
-         name: :login_client_phone,
-         limit: 10,
-         window: :timer.minutes(15),
-         key: &__MODULE__.client_phone_key/1,
-         on_reject: &__MODULE__.too_many_attempts/2
-       ]
-       when action == :login
-
-  # Slows texting one number from many addresses; checking a code doesn't count.
-  # Someone taking every slot first can still delay a rider's code.
-  plug Backoff,
-       [
-         name: :login_phone,
-         key: &__MODULE__.phone_key/1,
-         free: 3,
-         base: :timer.seconds(2),
-         max: :timer.minutes(1),
-         reset: :timer.minutes(15),
-         on_reject: &__MODULE__.too_many_attempts/2
-       ]
-       when action == :login
-
   def show(conn, %{"sent" => "email"}) do
-    render(conn, :show, state: :link_sent, error: nil, retry_in: nil, layout: false)
+    render(conn, :show, state: :link_sent, error: nil, layout: false)
   end
 
   def show(conn, params) do
@@ -86,8 +49,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
 
   @doc """
   Renders the sign-in page with the `:phone` or `:email` form showing. Takes the
-  phone form's `:changeset`, the `:email` to fill in, and `:retry_in`, the ms
-  until a rate-limited request may try again.
+  phone form's `:changeset` and the `:email` to fill in.
   """
   @spec render_sign_in(Plug.Conn.t(), :phone | :email, keyword()) :: Plug.Conn.t()
   def render_sign_in(conn, via, opts \\ []) do
@@ -98,26 +60,8 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       email_form:
         Phoenix.Component.to_form(%{"email" => Keyword.get(opts, :email, "")}, as: :magic_link),
       error: nil,
-      retry_in: Keyword.get(opts, :retry_in),
       layout: false
     )
-  end
-
-  @doc false
-  @spec too_many_attempts(Plug.Conn.t(), pos_integer()) :: Plug.Conn.t()
-  def too_many_attempts(conn, wait_ms) do
-    phone =
-      case conn.params do
-        %{"login" => %{"phone" => phone}} when is_binary(phone) -> phone
-        _ -> ""
-      end
-
-    # No action on the changeset, so the number keeps what was typed without showing errors
-    changeset = Ecto.Changeset.cast(%Login{}, %{"phone" => phone}, [:phone])
-
-    conn
-    |> put_status(:too_many_requests)
-    |> render_sign_in(:phone, changeset: changeset, retry_in: wait_ms)
   end
 
   defp render_code_form(conn, phone, error \\ nil) do
@@ -125,7 +69,6 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       state: :token,
       changeset: Ecto.Changeset.change(%Login{phone: phone}),
       error: error,
-      retry_in: nil,
       layout: false
     )
   end
@@ -267,40 +210,6 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       |> halt()
     else
       conn
-    end
-  end
-
-  @doc false
-  @spec phone_key(Plug.Conn.t()) :: String.t() | nil
-  def phone_key(%Plug.Conn{params: %{"login" => %{"token_attempt" => attempt}}})
-      when is_binary(attempt),
-      do: nil
-
-  def phone_key(%Plug.Conn{params: %{"login" => %{"phone" => phone}}}) when is_binary(phone) do
-    # Normalize so "416-555-0100" and "(416) 555 0100" share a counter. A number
-    # that doesn't parse texts nothing, so there's nothing to count.
-    case EctoPhoneNumber.Canadian.cast(phone) do
-      {:ok, e164} -> e164
-      {:error, _} -> nil
-    end
-  end
-
-  def phone_key(%Plug.Conn{}), do: nil
-
-  @doc false
-  @spec client_ip_key(Plug.Conn.t()) :: :inet.ip_address() | String.t() | nil
-  def client_ip_key(%Plug.Conn{params: %{"login" => %{"token_attempt" => attempt}}})
-      when is_binary(attempt),
-      do: nil
-
-  def client_ip_key(conn), do: RateLimit.client_ip(conn)
-
-  @doc false
-  @spec client_phone_key(Plug.Conn.t()) :: {:inet.ip_address() | String.t(), String.t()} | nil
-  def client_phone_key(conn) do
-    case phone_key(conn) do
-      nil -> nil
-      phone -> {RateLimit.client_ip(conn), phone}
     end
   end
 
