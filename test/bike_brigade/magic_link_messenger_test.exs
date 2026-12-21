@@ -13,7 +13,7 @@ defmodule BikeBrigade.MagicLinkMessengerTest do
 
     email = wait_for_email(user.email)
     assert Keyword.fetch!(email, :to) == user.email
-    assert Keyword.fetch!(email, :text_body) =~ "/login/email/#{token_from(email)}"
+    assert Keyword.fetch!(email, :text_body) =~ "/login?token=#{token_from(email)}"
   end
 
   test "a token can only be consumed once", %{user: user} do
@@ -38,7 +38,7 @@ defmodule BikeBrigade.MagicLinkMessengerTest do
   end
 
   defp token_from(email) do
-    [_, token] = Regex.run(~r{/login/email/([\w-]+)}, Keyword.fetch!(email, :text_body))
+    [_, token] = Regex.run(~r{/login\?token=([\w-]+)}, Keyword.fetch!(email, :text_body))
     token
   end
 

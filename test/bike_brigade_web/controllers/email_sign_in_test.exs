@@ -1,4 +1,4 @@
-defmodule BikeBrigadeWeb.MagicLinkControllerTest do
+defmodule BikeBrigadeWeb.EmailSignInTest do
   use BikeBrigadeWeb.ConnCase
 
   alias BikeBrigade.EmailService.FakeEmailService
@@ -21,7 +21,7 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
   end
 
   test "emails a sign-in link to a known address", %{conn: conn, user: user} do
-    conn = post(conn, ~p"/login/email", %{magic_link: %{email: String.upcase(user.email)}})
+    conn = post(conn, ~p"/login", %{login: %{type: :email, email: String.upcase(user.email)}})
 
     assert redirected_to(conn) == ~p"/login?sent=email"
     assert Keyword.fetch!(wait_for_email(user.email), :to) == user.email
@@ -33,7 +33,7 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
   end
 
   test "an email with a NUL byte gets the same answer as an unknown one", %{conn: conn} do
-    conn = post(conn, ~p"/login/email", %{magic_link: %{email: "a\0@example.com"}})
+    conn = post(conn, ~p"/login", %{login: %{type: :email, email: "a\0@example.com"}})
     assert redirected_to(conn) == ~p"/login?sent=email"
   end
 
@@ -41,25 +41,41 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
     conn =
       conn
       |> put_private(:plug_skip_csrf_protection, false)
-      |> post(~p"/login/email", %{_csrf_token: "stale", magic_link: %{email: "a@example.com"}})
+      |> post(~p"/login", %{
+        _csrf_token: "stale",
+        login: %{type: :email, email: "a@example.com"}
+      })
 
     assert redirected_to(conn, 303) == ~p"/login?via=email"
   end
 
-  test "redirects back when email param is missing", %{conn: conn} do
-    conn = post(conn, ~p"/login/email", %{})
-    assert redirected_to(conn) == ~p"/login?via=email"
+  test "an email request without an email is a bad request", %{conn: conn} do
+    conn = post(conn, ~p"/login", %{login: %{type: :email}})
+    assert html_response(conn, 400) =~ "Sign in to your Bike Brigade account"
+  end
+
+  test "the email form posts to /login with its type", %{conn: conn} do
+    form =
+      conn
+      |> get(~p"/login")
+      |> html_response(200)
+      |> Floki.parse_document!()
+      |> Floki.find("#magic-link-form")
+
+    assert Floki.attribute(form, "action") == ["/login"]
+    assert Floki.attribute(form, "input[name='login[type]']", "value") == ["email"]
+    assert Floki.attribute(form, "input[type=email]", "name") == ["login[email]"]
   end
 
   test "gives the same answer for an unknown address", %{conn: conn} do
-    conn = post(conn, ~p"/login/email", %{magic_link: %{email: "nobody@example.com"}})
+    conn = post(conn, ~p"/login", %{login: %{type: :email, email: "nobody@example.com"}})
     assert redirected_to(conn) == ~p"/login?sent=email"
   end
 
   test "opening the link doesn't use it up", %{conn: conn, user: user} do
     token = request_token(conn, user)
 
-    conn = get(conn, ~p"/login/email/#{token}")
+    conn = get(conn, ~p"/login?#{%{token: token}}")
     assert html_response(conn, 200) =~ "Sign in"
     assert Map.has_key?(BikeBrigade.MagicLinkMessenger.get_state(), token)
   end
@@ -67,11 +83,11 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
   test "logs you in once, then the link stops working", %{conn: conn, user: user} do
     token = request_token(conn, user)
 
-    conn = post(conn, ~p"/login/email/#{token}")
+    conn = post(conn, ~p"/login", %{login: %{type: :email_link, token: token}})
     assert redirected_to(conn) == ~p"/"
     assert get_session(conn, :user_id) == user.id
 
-    conn = post(build_conn(), ~p"/login/email/#{token}")
+    conn = post(build_conn(), ~p"/login", %{login: %{type: :email_link, token: token}})
     assert redirected_to(conn) == ~p"/login?via=email"
     refute get_session(conn, :user_id)
 
@@ -98,10 +114,13 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
   end
 
   defp request_token(conn, user) do
-    post(conn, ~p"/login/email", %{magic_link: %{email: user.email}})
+    post(conn, ~p"/login", %{login: %{type: :email, email: user.email}})
 
     [_, token] =
-      Regex.run(~r{/login/email/([\w-]+)}, Keyword.fetch!(wait_for_email(user.email), :text_body))
+      Regex.run(
+        ~r{/login\?token=([\w-]+)},
+        Keyword.fetch!(wait_for_email(user.email), :text_body)
+      )
 
     token
   end

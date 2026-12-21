@@ -6,6 +6,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   alias BikeBrigade.Accounts
   alias BikeBrigade.Accounts.User
   alias BikeBrigade.AuthenticationMessenger
+  alias BikeBrigade.MagicLinkMessenger
   alias BikeBrigade.EctoPhoneNumber
 
   defmodule Login do
@@ -16,8 +17,21 @@ defmodule BikeBrigadeWeb.AuthenticationController do
 
     @primary_key false
     embedded_schema do
+      field :type, Ecto.Enum, values: [:phone, :email, :email_link]
       field :phone, EctoPhoneNumber.Canadian
       field :token_attempt, :string
+    end
+
+    @doc "Casts the sign-in method a `POST /login` asks for"
+    @spec cast_type(map()) :: {:ok, :phone | :email | :email_link} | {:error, Ecto.Changeset.t()}
+    def cast_type(attrs) do
+      with {:ok, %Login{type: type}} <-
+             %Login{}
+             |> cast(attrs, [:type])
+             |> validate_required([:type])
+             |> apply_action(:validate) do
+        {:ok, type}
+      end
     end
 
     def validate_phone(attrs) do
@@ -36,6 +50,11 @@ defmodule BikeBrigadeWeb.AuthenticationController do
         end
       end)
     end
+  end
+
+  # Only shows a button: email scanners that open links must not use up the token
+  def show(conn, %{"token" => token}) when is_binary(token) do
+    render(conn, :magic_link, token: token, layout: false)
   end
 
   def show(conn, %{"sent" => "email"}) do
@@ -58,7 +77,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       via: via,
       changeset: Keyword.get_lazy(opts, :changeset, fn -> Ecto.Changeset.change(%Login{}) end),
       email_form:
-        Phoenix.Component.to_form(%{"email" => Keyword.get(opts, :email, "")}, as: :magic_link),
+        Phoenix.Component.to_form(%{"email" => Keyword.get(opts, :email, "")}, as: :login),
       error: nil,
       layout: false
     )
@@ -73,8 +92,17 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     )
   end
 
-  def login(conn, %{"login" => %{"token_attempt" => token_attempt}})
-      when is_binary(token_attempt) do
+  def login(conn, %{"login" => %{} = attrs}) do
+    case Login.cast_type(attrs) do
+      {:ok, type} -> sign_in(conn, type, attrs)
+      {:error, _changeset} -> bad_request(conn)
+    end
+  end
+
+  def login(conn, _params), do: bad_request(conn)
+
+  defp sign_in(conn, :phone, %{"token_attempt" => token_attempt})
+       when is_binary(token_attempt) do
     with {:ok, phone} <-
            AuthenticationMessenger.validate_token(get_session(conn, :login_id), token_attempt),
          %User{} = user <- Accounts.get_user_by_phone(phone) do
@@ -99,7 +127,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
-  def login(conn, %{"login" => %{"phone" => phone}}) when is_binary(phone) do
+  defp sign_in(conn, :phone, %{"phone" => phone}) when is_binary(phone) do
     login_id = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
 
     with {:ok, login} <- Login.validate_phone(%{"phone" => phone}),
@@ -120,7 +148,34 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
-  def login(conn, _params) do
+  defp sign_in(conn, :email, %{"email" => email}) when is_binary(email) do
+    if user = Accounts.get_user_by_email(email) do
+      # Fire-and-forget. The messenger logs email send failures.
+      _ = MagicLinkMessenger.send_link(user)
+    end
+
+    # Same page either way; timing still differs slightly for known accounts
+    redirect(conn, to: ~p"/login?sent=email")
+  end
+
+  defp sign_in(conn, :email_link, %{"token" => token}) when is_binary(token) do
+    with {:ok, user_id} <- MagicLinkMessenger.consume_token(token),
+         %User{} = user <- Accounts.get_user(user_id) do
+      conn
+      |> put_flash(:info, "Welcome!")
+      |> do_login(user)
+      |> redirect(to: signed_in_path(conn))
+    else
+      _ ->
+        conn
+        |> put_flash(:error, "That sign-in link is invalid or has expired. Please try again.")
+        |> redirect(to: ~p"/login?via=email")
+    end
+  end
+
+  defp sign_in(conn, _type, _attrs), do: bad_request(conn)
+
+  defp bad_request(conn) do
     conn
     |> put_status(:bad_request)
     |> render_sign_in(:phone)

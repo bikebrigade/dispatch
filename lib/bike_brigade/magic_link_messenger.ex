@@ -89,7 +89,7 @@ defmodule BikeBrigade.MagicLinkMessenger do
 
       Use this link to sign into Bike Brigade. It works once and expires in 15 minutes.
 
-      #{url(~p"/login/email/#{token}")}
+      #{url(~p"/login?#{%{token: token}}")}
 
       If you didn't ask to sign in, you can ignore this email.
       """

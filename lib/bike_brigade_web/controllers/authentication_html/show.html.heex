@@ -33,6 +33,7 @@
       action={~p"/login"}
       class="flex flex-col gap-4 group-has-[#sign-in-with-email:checked]/sign-in:hidden"
     >
+      <input type="hidden" name={f[:type].name} value={:phone} />
       <fieldset class="fieldset">
         <label class="text-sm font-medium label text-base-content" for={f[:phone].id}>
           Phone number
@@ -57,9 +58,10 @@
     <.form
       for={@email_form}
       id="magic-link-form"
-      action={~p"/login/email"}
+      action={~p"/login"}
       class="flex-col hidden gap-4 group-has-[#sign-in-with-email:checked]/sign-in:flex"
     >
+      <input type="hidden" name={@email_form[:type].name} value={:email} />
       <fieldset class="fieldset">
         <label class="text-sm font-medium label text-base-content" for={@email_form[:email].id}>
           Email
@@ -100,6 +102,7 @@
     id="login-form2"
     class="flex flex-col gap-4"
   >
+    <input type="hidden" name={f[:type].name} value={:phone} />
     <div class="text-sm text-base-content">
       <p role="notice">
         We sent an authentication code to your phone number: <span class="font-semibold">{@changeset.data.phone}</span>.
