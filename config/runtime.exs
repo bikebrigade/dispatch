@@ -38,6 +38,24 @@ case config_env() do
           status_callback_url: :local
     end
 
+    case System.get_env("RESEND_API_KEY") do
+      api_key when is_binary(api_key) and api_key != "" ->
+        config :bike_brigade, BikeBrigade.EmailService.Swoosh.Mailer,
+          adapter: Swoosh.Adapters.Resend,
+          api_key: api_key
+
+        config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.Swoosh
+
+        # Resend only sends from a verified domain; its onboarding@resend.dev
+        # test sender delivers to the Resend account's own address
+        if from = System.get_env("EMAIL_FROM") do
+          config :bike_brigade, :email_service, from: {"Bike Brigade", from}
+        end
+
+      _ ->
+        config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.FakeEmailService
+    end
+
     case System.get_env("GOOGLE_MAPS_API_KEY") do
       api_key when is_binary(api_key) and api_key != "" ->
         config :bike_brigade, :geocoder, adapter: BikeBrigade.Geocoder.LibLatLonGeocoder
@@ -244,6 +262,17 @@ case config_env() do
     # Mailchimp
     config :mailchimp,
       api_key: System.fetch_env!("MAILCHIMP_API_KEY")
+
+    # EmailService (Resend)
+    resend_api_key =
+      case System.fetch_env!("RESEND_API_KEY") do
+        "" -> raise "environment variable RESEND_API_KEY is empty"
+        key -> key
+      end
+
+    config :bike_brigade, BikeBrigade.EmailService.Swoosh.Mailer,
+      adapter: Swoosh.Adapters.Resend,
+      api_key: resend_api_key
 
   _ ->
     nil

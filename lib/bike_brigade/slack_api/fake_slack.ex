@@ -30,6 +30,10 @@ defmodule BikeBrigade.SlackApi.FakeSlack do
     GenServer.call(server, :get_last_call)
   end
 
+  def get_calls(server \\ __MODULE__) do
+    GenServer.call(server, :get_calls)
+  end
+
   def init(state) do
     {:ok, state}
   end
@@ -50,5 +54,9 @@ defmodule BikeBrigade.SlackApi.FakeSlack do
 
   def handle_call(:get_last_call, _from, state) do
     {:reply, state.calls |> hd(), state}
+  end
+
+  def handle_call(:get_calls, _from, state) do
+    {:reply, state.calls, state}
   end
 end

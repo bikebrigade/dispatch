@@ -15,8 +15,8 @@ defmodule BikeBrigade.SmsService.FakeSmsService do
   end
 
   @impl GenServer
-  def init(messages_sent) do
-    {:ok, messages_sent}
+  def init(_opts) do
+    {:ok, %{sent: [], failing: MapSet.new()}}
   end
 
   @impl SmsService
@@ -40,8 +40,29 @@ defmodule BikeBrigade.SmsService.FakeSmsService do
     GenServer.call(__MODULE__, :last_message)
   end
 
+  @doc "Makes every later send to the number `to` fail, as Twilio would for a bad number"
+  def fail_sends_to(to) do
+    GenServer.call(__MODULE__, {:fail_sends_to, to})
+  end
+
   @impl GenServer
-  def handle_call({:send_sms, message}, _from, messages_sent) do
+  def handle_call({:send_sms, message}, _from, state) do
+    if MapSet.member?(state.failing, message[:to]) do
+      {:reply, {:error, "fake send failure to #{message[:to]}"}, state}
+    else
+      record_send(message, state)
+    end
+  end
+
+  def handle_call(:last_message, _from, state) do
+    {:reply, hd(state.sent), state}
+  end
+
+  def handle_call({:fail_sends_to, to}, _from, state) do
+    {:reply, :ok, %{state | failing: MapSet.put(state.failing, to)}}
+  end
+
+  defp record_send(message, state) do
     Logger.info("SMS Not Sent. FakeSmsService#send_sms(#{inspect(message)})")
 
     message_id =
@@ -51,18 +72,13 @@ defmodule BikeBrigade.SmsService.FakeSmsService do
 
     status = "queued"
 
-    messages_sent = [message | messages_sent]
-    {:reply, {:ok, %{status: status, sid: message_id}}, messages_sent}
-  end
-
-  def handle_call(:last_message, _from, messages_sent) do
-    {:reply, messages_sent |> hd(), messages_sent}
+    {:reply, {:ok, %{status: status, sid: message_id}}, %{state | sent: [message | state.sent]}}
   end
 
   @impl GenServer
-  def handle_info({:send_callback, url, sid, status}, messages_sent) do
+  def handle_info({:send_callback, url, sid, status}, state) do
     send_status_callback(url, sid, status)
-    {:noreply, messages_sent}
+    {:noreply, state}
   end
 
   defp enqueue_callback(pid, message, result) do
