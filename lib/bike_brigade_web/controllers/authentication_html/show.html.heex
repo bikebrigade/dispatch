@@ -1,4 +1,4 @@
-<.sign_in_card flash={@flash} error={@error}>
+<.sign_in_card flash={@flash} error={@error} retry_in={@retry_in}>
   <div :if={@state == :sign_in} class="flex flex-col gap-4 group/sign-in">
     <fieldset class="fieldset">
       <legend class="text-sm font-medium fieldset-legend">Sign in with</legend>

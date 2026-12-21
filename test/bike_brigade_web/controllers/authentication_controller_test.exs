@@ -372,4 +372,127 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
   # Pages differ only by their CSRF tokens
   defp strip_tokens(html),
     do: Regex.replace(~r/(csrf-token" content=|_csrf_token"[^>]*value=)"[^"]*"/, html, "\1")
+
+  describe "login rate limits" do
+    test "email sign-in doesn't use up the texting limits", %{conn: conn} do
+      conn = put_req_header(conn, "fly-client-ip", "203.0.113.50")
+
+      for n <- 1..30 do
+        post(conn, ~p"/login", %{login: %{type: :email_link, token: "not-a-token-#{n}"}})
+      end
+
+      conn = post(conn, ~p"/login", %{login: %{type: :phone, phone: "6475550142"}})
+      assert html_response(conn, 200) =~ "We can&#39;t find your number"
+    end
+
+    test "makes a phone number wait after three codes, from any address, however it's written",
+         %{conn: conn} do
+      for n <- 1..3 do
+        conn =
+          conn
+          |> put_req_header("fly-client-ip", "203.0.113.#{n}")
+          |> post(~p"/login", %{login: %{type: :phone, phone: "6475550100"}})
+
+        assert html_response(conn, 200) =~ "We can&#39;t find your number"
+      end
+
+      conn =
+        conn
+        |> put_req_header("fly-client-ip", "203.0.113.4")
+        |> post(~p"/login", %{login: %{type: :phone, phone: "(647) 555-0100"}})
+
+      html = html_response(conn, 429)
+      assert error_alert(html) == "Too many attempts. Please try again in 2 seconds."
+      assert phone_value(html) == "+16475550100"
+    end
+
+    test "checking codes doesn't count toward the phone backoff", %{conn: conn} do
+      for _ <- 1..5 do
+        conn =
+          post(conn, ~p"/login", %{
+            login: %{type: :phone, phone: "6475550100", token_attempt: "000000"}
+          })
+
+        assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "expired"
+      end
+    end
+
+    test "an address that used up its texting budget can still check its code", %{conn: conn} do
+      {:ok, user} = Accounts.create_user_for_rider(fixture(:rider))
+
+      conn =
+        conn
+        |> put_req_header("fly-client-ip", "203.0.113.40")
+        |> post(~p"/login", %{login: %{type: :phone, phone: user.phone}})
+
+      code = code_for(conn)
+
+      for n <- 1..29 do
+        build_conn()
+        |> put_req_header("fly-client-ip", "203.0.113.40")
+        |> post(~p"/login", %{login: %{type: :phone, phone: "not a number #{n}"}})
+      end
+
+      refused =
+        build_conn()
+        |> put_req_header("fly-client-ip", "203.0.113.40")
+        |> post(~p"/login", %{login: %{type: :phone, phone: "not a number"}})
+
+      assert error_alert(html_response(refused, 429)) ==
+               "Too many attempts. Please try again in 30 seconds."
+
+      conn =
+        conn
+        |> recycle()
+        |> put_req_header("fly-client-ip", "203.0.113.40")
+        |> post(~p"/login", %{login: %{type: :phone, phone: user.phone, token_attempt: code}})
+
+      assert get_session(conn, :user_id) == user.id
+    end
+
+    test "numbers that don't parse don't share a backoff", %{conn: conn} do
+      for n <- 1..5 do
+        conn =
+          conn
+          |> put_req_header("fly-client-ip", "203.0.113.#{30 + n}")
+          |> post(~p"/login", %{login: %{type: :phone, phone: "not a number"}})
+
+        assert html_response(conn, 200) =~ "not a number"
+      end
+    end
+
+    test "limits one address to ten codes for one number", %{conn: conn} do
+      conn = put_req_header(conn, "fly-client-ip", "203.0.113.10")
+
+      # The backoff refuses most of these, but each still counts toward the limit
+      for _ <- 1..10 do
+        post(conn, ~p"/login", %{login: %{type: :phone, phone: "6475550100"}})
+      end
+
+      # The backoff never waits more than a minute, so minutes mean this limit refused it
+      conn = post(conn, ~p"/login", %{login: %{type: :phone, phone: "6475550100"}})
+      assert error_alert(html_response(conn, 429)) =~ ~r/try again in \d+ minutes/
+
+      other =
+        build_conn()
+        |> put_req_header("fly-client-ip", "203.0.113.11")
+        |> post(~p"/login", %{login: %{type: :phone, phone: "6475550100"}})
+
+      refute (other |> response(other.status) |> error_alert() || "") =~ "minutes"
+    end
+  end
+
+  defp error_alert(html) do
+    case html |> Floki.parse_document!() |> Floki.find("#sign-in-error") do
+      [] -> nil
+      alert -> alert |> Floki.text() |> String.trim()
+    end
+  end
+
+  defp phone_value(html) do
+    html
+    |> Floki.parse_document!()
+    |> Floki.attribute("#login-form input[type=tel]", "value")
+    |> hd()
+  end
 end
