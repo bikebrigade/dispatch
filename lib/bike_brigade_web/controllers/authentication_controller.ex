@@ -38,14 +38,14 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
-  # Wrong codes are capped per session by AuthenticationMessenger, so the
-  # per-phone limits below count only requests that text a code
+  # Wrong codes are capped per session by AuthenticationMessenger, and a session
+  # gets a code only by texting one, so these limits count only requests that text a code
   plug RateLimit,
        [
          name: :login_ip,
          limit: 30,
          window: :timer.minutes(15),
-         key: &RateLimit.client_ip/1,
+         key: &__MODULE__.client_ip_key/1,
          redirect_to: "/login"
        ]
        when action == :login
@@ -242,6 +242,14 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   end
 
   def phone_key(%Plug.Conn{}), do: nil
+
+  @doc false
+  @spec client_ip_key(Plug.Conn.t()) :: :inet.ip_address() | String.t() | nil
+  def client_ip_key(%Plug.Conn{params: %{"login" => %{"token_attempt" => attempt}}})
+      when is_binary(attempt),
+      do: nil
+
+  def client_ip_key(conn), do: RateLimit.client_ip(conn)
 
   @doc false
   @spec client_phone_key(Plug.Conn.t()) :: {:inet.ip_address() | String.t(), String.t()} | nil

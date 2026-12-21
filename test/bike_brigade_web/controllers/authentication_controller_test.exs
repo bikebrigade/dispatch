@@ -280,6 +280,38 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
       end
     end
 
+    test "an address that used up its texting budget can still check its code", %{conn: conn} do
+      {:ok, user} = Accounts.create_user_for_rider(fixture(:rider))
+
+      conn =
+        conn
+        |> put_req_header("fly-client-ip", "203.0.113.40")
+        |> post(~p"/login", %{login: %{phone: user.phone}})
+
+      code = code_for(conn)
+
+      for n <- 1..29 do
+        build_conn()
+        |> put_req_header("fly-client-ip", "203.0.113.40")
+        |> post(~p"/login", %{login: %{phone: "not a number #{n}"}})
+      end
+
+      refused =
+        build_conn()
+        |> put_req_header("fly-client-ip", "203.0.113.40")
+        |> post(~p"/login", %{login: %{phone: "not a number"}})
+
+      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "a few minutes"
+
+      conn =
+        conn
+        |> recycle()
+        |> put_req_header("fly-client-ip", "203.0.113.40")
+        |> post(~p"/login", %{login: %{phone: user.phone, token_attempt: code}})
+
+      assert get_session(conn, :user_id) == user.id
+    end
+
     test "numbers that don't parse don't share a backoff", %{conn: conn} do
       for n <- 1..5 do
         conn =
