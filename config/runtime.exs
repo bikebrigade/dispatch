@@ -46,6 +46,12 @@ case config_env() do
 
         config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.Swoosh
 
+        # Resend only sends from a verified domain; its onboarding@resend.dev
+        # test sender delivers to the Resend account's own address
+        if from = System.get_env("EMAIL_FROM") do
+          config :bike_brigade, :email_service, from: {"Bike Brigade", from}
+        end
+
       _ ->
         config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.FakeEmailService
     end
