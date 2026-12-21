@@ -25,6 +25,7 @@ defmodule BikeBrigade.Application do
         {Phoenix.PubSub, name: BikeBrigade.PubSub},
         # Provide user presence
         BikeBrigade.Presence,
+        BikeBrigade.RateLimiter,
         # Start the Endpoint (http/https)
         BikeBrigadeWeb.Endpoint,
 

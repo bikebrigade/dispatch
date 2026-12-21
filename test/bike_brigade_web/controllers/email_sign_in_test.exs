@@ -140,4 +140,45 @@ defmodule BikeBrigadeWeb.EmailSignInTest do
         email
     end
   end
+
+  describe "rate limits" do
+    test "refuses a sixth request for one address, known or not", %{conn: conn, user: user} do
+      for email <- [user.email, "rate-limited-nobody@example.com"] do
+        conn = put_req_header(conn, "fly-client-ip", "203.0.113.1")
+
+        for _ <- 1..5 do
+          conn = post(conn, ~p"/login", %{login: %{type: :email, email: email}})
+          assert redirected_to(conn) == ~p"/login?sent=email"
+        end
+
+        conn = post(conn, ~p"/login", %{login: %{type: :email, email: String.upcase(email)}})
+        html = html_response(conn, 429)
+
+        assert error_alert(html) == "Too many attempts. Please try again in 3 minutes."
+        assert checked_method(html) == "sign-in-with-email"
+        assert email_value(html) == String.upcase(email)
+      end
+    end
+
+    test "refuses a client after twenty requests", %{conn: conn} do
+      conn = put_req_header(conn, "fly-client-ip", "203.0.113.2")
+
+      for n <- 1..20 do
+        conn = post(conn, ~p"/login", %{login: %{type: :email, email: "rider#{n}@example.com"}})
+        assert redirected_to(conn) == ~p"/login?sent=email"
+      end
+
+      conn = post(conn, ~p"/login", %{login: %{type: :email, email: "rider21@example.com"}})
+
+      assert error_alert(html_response(conn, 429)) ==
+               "Too many attempts. Please try again in 45 seconds."
+    end
+  end
+
+  defp email_value(html) do
+    html
+    |> Floki.parse_document!()
+    |> Floki.attribute("#magic-link-form input[type=email]", "value")
+    |> hd()
+  end
 end

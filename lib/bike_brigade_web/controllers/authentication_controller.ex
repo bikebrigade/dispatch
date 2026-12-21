@@ -7,6 +7,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   alias BikeBrigade.Accounts.User
   alias BikeBrigade.AuthenticationMessenger
   alias BikeBrigade.MagicLinkMessenger
+  alias BikeBrigadeWeb.Plugs.{Backoff, RateLimit}
   alias BikeBrigade.EctoPhoneNumber
 
   defmodule Login do
@@ -52,13 +53,72 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
+  # Wrong codes are capped per session by AuthenticationMessenger, and a session
+  # gets a code only by texting one, so the phone limits count only requests that
+  # text a code. Emailed links are unguessable and single use, so using one isn't
+  # limited.
+  plug RateLimit,
+       [
+         name: :login_ip,
+         limit: 30,
+         window: :timer.minutes(15),
+         key: &__MODULE__.client_ip_key/1,
+         on_reject: &__MODULE__.too_many_attempts/2
+       ]
+       when action == :login
+
+  plug RateLimit,
+       [
+         name: :login_client_phone,
+         limit: 10,
+         window: :timer.minutes(15),
+         key: &__MODULE__.client_phone_key/1,
+         on_reject: &__MODULE__.too_many_attempts/2
+       ]
+       when action == :login
+
+  # Slows texting one number from many addresses.
+  # Someone taking every slot first can still delay a rider's code.
+  plug Backoff,
+       [
+         name: :login_phone,
+         key: &__MODULE__.phone_key/1,
+         free: 3,
+         base: :timer.seconds(2),
+         max: :timer.minutes(1),
+         reset: :timer.minutes(15),
+         on_reject: &__MODULE__.too_many_attempts/2
+       ]
+       when action == :login
+
+  # Known and unknown addresses count the same, so the limit reveals nothing about accounts
+  plug RateLimit,
+       [
+         name: :magic_link_ip,
+         limit: 20,
+         window: :timer.minutes(15),
+         key: &__MODULE__.email_client_ip_key/1,
+         on_reject: &__MODULE__.too_many_attempts/2
+       ]
+       when action == :login
+
+  plug RateLimit,
+       [
+         name: :magic_link_email,
+         limit: 5,
+         window: :timer.minutes(15),
+         key: &__MODULE__.email_key/1,
+         on_reject: &__MODULE__.too_many_attempts/2
+       ]
+       when action == :login
+
   # Only shows a button: email scanners that open links must not use up the token
   def show(conn, %{"token" => token}) when is_binary(token) do
     render(conn, :magic_link, token: token, layout: false)
   end
 
   def show(conn, %{"sent" => "email"}) do
-    render(conn, :show, state: :link_sent, error: nil, layout: false)
+    render(conn, :show, state: :link_sent, error: nil, retry_in: nil, layout: false)
   end
 
   def show(conn, params) do
@@ -68,7 +128,8 @@ defmodule BikeBrigadeWeb.AuthenticationController do
 
   @doc """
   Renders the sign-in page with the `:phone` or `:email` form showing. Takes the
-  phone form's `:changeset` and the `:email` to fill in.
+  phone form's `:changeset`, the `:email` to fill in, and `:retry_in`, the ms
+  until a rate-limited request may try again.
   """
   @spec render_sign_in(Plug.Conn.t(), :phone | :email, keyword()) :: Plug.Conn.t()
   def render_sign_in(conn, via, opts \\ []) do
@@ -79,8 +140,31 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       email_form:
         Phoenix.Component.to_form(%{"email" => Keyword.get(opts, :email, "")}, as: :login),
       error: nil,
+      retry_in: Keyword.get(opts, :retry_in),
       layout: false
     )
+  end
+
+  @doc false
+  @spec too_many_attempts(Plug.Conn.t(), pos_integer()) :: Plug.Conn.t()
+  def too_many_attempts(conn, wait_ms) do
+    conn = put_status(conn, :too_many_requests)
+
+    case {sign_in_type(conn), conn.params} do
+      {:email, %{"login" => %{"email" => email}}} when is_binary(email) ->
+        render_sign_in(conn, :email, email: email, retry_in: wait_ms)
+
+      {_type, params} ->
+        phone =
+          case params do
+            %{"login" => %{"phone" => phone}} when is_binary(phone) -> phone
+            _ -> ""
+          end
+
+        # No action on the changeset, so the number keeps what was typed without showing errors
+        changeset = Ecto.Changeset.cast(%Login{}, %{"phone" => phone}, [:phone])
+        render_sign_in(conn, :phone, changeset: changeset, retry_in: wait_ms)
+    end
   end
 
   defp render_code_form(conn, phone, error \\ nil) do
@@ -88,6 +172,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       state: :token,
       changeset: Ecto.Changeset.change(%Login{phone: phone}),
       error: error,
+      retry_in: nil,
       layout: false
     )
   end
@@ -267,6 +352,71 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       conn
     end
   end
+
+  # Plugs run before the action casts the type, so the limit keys cast it themselves
+  defp sign_in_type(%Plug.Conn{params: %{"login" => %{} = attrs}}) do
+    case Login.cast_type(attrs) do
+      {:ok, type} -> type
+      {:error, _changeset} -> nil
+    end
+  end
+
+  defp sign_in_type(%Plug.Conn{}), do: nil
+
+  # A phone request without a code texts one; with a code it only checks it
+  defp texts_code?(conn),
+    do: sign_in_type(conn) == :phone and not is_binary(conn.params["login"]["token_attempt"])
+
+  @doc false
+  @spec phone_key(Plug.Conn.t()) :: String.t() | nil
+  def phone_key(%Plug.Conn{params: %{"login" => %{"phone" => phone}}} = conn)
+      when is_binary(phone) do
+    # Normalize so "416-555-0100" and "(416) 555 0100" share a counter. A number
+    # that doesn't parse texts nothing, so there's nothing to count.
+    with true <- texts_code?(conn),
+         {:ok, e164} <- EctoPhoneNumber.Canadian.cast(phone) do
+      e164
+    else
+      _ -> nil
+    end
+  end
+
+  def phone_key(%Plug.Conn{}), do: nil
+
+  @doc false
+  @spec client_ip_key(Plug.Conn.t()) :: :inet.ip_address() | String.t() | nil
+  def client_ip_key(conn) do
+    # Malformed requests count too; checking codes and email sign-in don't
+    case sign_in_type(conn) do
+      type when type in [:email, :email_link] -> nil
+      :phone -> if texts_code?(conn), do: RateLimit.client_ip(conn)
+      nil -> RateLimit.client_ip(conn)
+    end
+  end
+
+  @doc false
+  @spec client_phone_key(Plug.Conn.t()) :: {:inet.ip_address() | String.t(), String.t()} | nil
+  def client_phone_key(conn) do
+    case phone_key(conn) do
+      nil -> nil
+      phone -> {RateLimit.client_ip(conn), phone}
+    end
+  end
+
+  @doc false
+  @spec email_client_ip_key(Plug.Conn.t()) :: :inet.ip_address() | String.t() | nil
+  def email_client_ip_key(conn) do
+    if sign_in_type(conn) == :email, do: RateLimit.client_ip(conn)
+  end
+
+  @doc false
+  @spec email_key(Plug.Conn.t()) :: String.t() | nil
+  def email_key(%Plug.Conn{params: %{"login" => %{"email" => email}}} = conn)
+      when is_binary(email) do
+    if sign_in_type(conn) == :email, do: email |> String.trim() |> String.downcase()
+  end
+
+  def email_key(%Plug.Conn{}), do: nil
 
   defp signed_in_path(_conn), do: "/"
 
