@@ -1,6 +1,6 @@
 defmodule BikeBrigade.RateLimiter do
   @moduledoc """
-  Fixed-window request counters and exponential backoff state in ETS.
+  Leaky-bucket request limits and exponential backoff state in ETS.
 
   Callers read and write the table directly, so a request never waits on this
   process. The process only owns the table and deletes expired entries.
@@ -12,6 +12,7 @@ defmodule BikeBrigade.RateLimiter do
   use GenServer
 
   alias BikeBrigade.Backoff
+  alias BikeBrigade.LeakyBucket
 
   @table __MODULE__
   @sweep_every :timer.minutes(1)
@@ -22,19 +23,25 @@ defmodule BikeBrigade.RateLimiter do
   end
 
   @doc """
-  Counts one request for `key` in the window containing `now_ms`.
+  Adds one request at `now_ms` to `key`'s `BikeBrigade.LeakyBucket`, which holds
+  `limit` requests and drains `limit` every `window_ms`.
 
-  Returns `{:error, :rate_limited}` once the window holds more than `limit` requests.
+  Returns `{:error, :rate_limited}` when the bucket is full.
   """
   @spec hit(term(), pos_integer(), pos_integer(), integer()) :: :ok | {:error, :rate_limited}
   def hit(key, limit, window_ms, now_ms) do
-    window_start = now_ms - rem(now_ms, window_ms)
-    bucket = {:window, digest(key), window_start}
+    bucket_key = {:bucket, digest(key)}
+    stored = lookup(bucket_key)
 
-    count =
-      :ets.update_counter(@table, bucket, {2, 1}, {bucket, 0, window_start + window_ms})
+    case LeakyBucket.add(to_bucket(stored), now_ms, limit, window_ms) do
+      {:ok, next} ->
+        if swap(stored, from_bucket(bucket_key, next, limit)),
+          do: :ok,
+          else: hit(key, limit, window_ms, now_ms)
 
-    if count <= limit, do: :ok, else: {:error, :rate_limited}
+      {:error, :full} ->
+        {:error, :rate_limited}
+    end
   end
 
   @doc """
@@ -45,12 +52,7 @@ defmodule BikeBrigade.RateLimiter do
   @spec backoff(term(), integer(), Backoff.opts()) :: :ok | {:error, {:wait, pos_integer()}}
   def backoff(key, now_ms, opts) do
     backoff_key = {:backoff, digest(key)}
-
-    stored =
-      case :ets.lookup(@table, backoff_key) do
-        [] -> nil
-        [object] -> object
-      end
+    stored = lookup(backoff_key)
 
     case Backoff.attempt(to_backoff(stored), now_ms, opts) do
       {:ok, next} ->
@@ -63,17 +65,29 @@ defmodule BikeBrigade.RateLimiter do
     end
   end
 
-  @doc "Deletes every counter window and backoff state that ended at or before `now_ms`"
+  @doc "Deletes every bucket that drained and every backoff state that reset at or before `now_ms`"
   @spec delete_expired(integer()) :: non_neg_integer()
   def delete_expired(now_ms) do
-    :ets.select_delete(@table, [
-      {{:_, :_, :"$1"}, [{:"=<", :"$1", now_ms}], [true]},
-      {{:_, :_, :_, :"$1"}, [{:"=<", :"$1", now_ms}], [true]}
-    ])
+    :ets.select_delete(@table, [{{:_, :_, :_, :"$1"}, [{:"=<", :"$1", now_ms}], [true]}])
   end
 
   # Keys can come from request params, so store a fixed-size digest rather than the value
   defp digest(key), do: :crypto.hash(:sha256, :erlang.term_to_binary(key))
+
+  defp lookup(key) do
+    case :ets.lookup(@table, key) do
+      [] -> nil
+      [object] -> object
+    end
+  end
+
+  defp to_bucket(nil), do: nil
+
+  defp to_bucket({_key, level, updated_at, _empty_at}),
+    do: %LeakyBucket{level: level, updated_at: updated_at}
+
+  defp from_bucket(key, %LeakyBucket{} = b, limit),
+    do: {key, b.level, b.updated_at, LeakyBucket.empty_at(b, limit)}
 
   defp to_backoff(nil), do: nil
 
@@ -82,7 +96,7 @@ defmodule BikeBrigade.RateLimiter do
 
   defp from_backoff(key, %Backoff{} = b), do: {key, b.attempts, b.allowed_at, b.expires_at}
 
-  # Compare-and-swap, so two concurrent attempts can't both pass on the same state
+  # Compare-and-swap, so two concurrent requests can't both pass on the same state
   defp swap(nil, new), do: :ets.insert_new(@table, new)
 
   defp swap(old, new),

@@ -13,7 +13,7 @@ defmodule BikeBrigade.RateLimiterTest do
   # Far in the future, so the app's own once-a-minute sweep never deletes these rows mid-test
   @t0 100_000_000 * @window
 
-  test "allows up to the limit in a window, then refuses" do
+  test "allows a burst up to the limit, then refuses" do
     key = {:rate_limiter_test, "limit"}
     now = @t0 + 10 * @window
 
@@ -22,13 +22,14 @@ defmodule BikeBrigade.RateLimiterTest do
     assert RateLimiter.hit(key, 2, @window, now + 2) == {:error, :rate_limited}
   end
 
-  test "starts counting again in the next window" do
-    key = {:rate_limiter_test, "next window"}
+  test "lets one more through each time a request's worth drains" do
+    key = {:rate_limiter_test, "drain"}
     now = @t0 + 20 * @window
 
-    assert RateLimiter.hit(key, 1, @window, now) == :ok
-    assert RateLimiter.hit(key, 1, @window, now + 1) == {:error, :rate_limited}
-    assert RateLimiter.hit(key, 1, @window, now + @window) == :ok
+    for _ <- 1..4, do: assert(RateLimiter.hit(key, 4, @window, now) == :ok)
+    assert RateLimiter.hit(key, 4, @window, now + div(@window, 4) - 1) == {:error, :rate_limited}
+    assert RateLimiter.hit(key, 4, @window, now + div(@window, 4)) == :ok
+    assert RateLimiter.hit(key, 4, @window, now + div(@window, 4)) == {:error, :rate_limited}
   end
 
   test "counts each key separately" do
@@ -38,16 +39,43 @@ defmodule BikeBrigade.RateLimiterTest do
     assert RateLimiter.hit({:rate_limiter_test, "b"}, 1, @window, now) == :ok
   end
 
-  test "delete_expired removes ended windows only" do
+  test "lets exactly the limit through when many requests arrive at once" do
+    # Callers wait at a gate so they really race; repeated because one round rarely collides
+    for round <- 1..100 do
+      key = {:rate_limiter_test, "concurrent hit", round}
+      test_pid = self()
+
+      tasks =
+        for _ <- 1..50 do
+          Task.async(fn ->
+            send(test_pid, {:ready, self()})
+
+            receive do
+              :go -> RateLimiter.hit(key, 5, @window, @t0)
+            end
+          end)
+        end
+
+      for _ <- tasks, do: assert_receive({:ready, _})
+      Enum.each(tasks, &send(&1.pid, :go))
+
+      assert tasks |> Task.await_many() |> Enum.count(&(&1 == :ok)) == 5
+    end
+  end
+
+  test "delete_expired removes buckets once they have drained" do
     key = {:rate_limiter_test, "expiry"}
     now = @t0 + 1 * @window
 
-    assert RateLimiter.hit(key, 1, @window, now) == :ok
+    assert RateLimiter.hit(key, 2, @window, now) == :ok
+    assert RateLimiter.hit(key, 2, @window, now) == :ok
+
+    # Two requests drain in one window. Hit at `now` again so only deleting can let it through.
     RateLimiter.delete_expired(now + @window - 1)
-    assert RateLimiter.hit(key, 1, @window, now) == {:error, :rate_limited}
+    assert RateLimiter.hit(key, 2, @window, now) == {:error, :rate_limited}
 
     RateLimiter.delete_expired(now + @window)
-    assert RateLimiter.hit(key, 1, @window, now) == :ok
+    assert RateLimiter.hit(key, 2, @window, now) == :ok
   end
 
   describe "backoff/3" do

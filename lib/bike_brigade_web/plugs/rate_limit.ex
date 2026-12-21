@@ -12,6 +12,9 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
            ]
            when action == :create
 
+  Each key gets a leaky bucket (`BikeBrigade.LeakyBucket`): `limit` requests
+  can come at once, then one more every `window / limit` ms.
+
   `key` gets the conn and returns the value to count requests by, or nil to
   skip counting. Over the limit, the request is redirected to `redirect_to` with
   an error flash, so it needs a pipeline that fetches flash.
