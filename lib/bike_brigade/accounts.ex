@@ -61,7 +61,12 @@ defmodule BikeBrigade.Accounts do
 
   Returns `nil` if the User does not exist.
   """
+  # Postgres rejects text containing NUL, and no stored email has one
   def get_user_by_email(email) when is_binary(email) do
+    if String.contains?(email, <<0>>), do: nil, else: find_user_by_email(email)
+  end
+
+  defp find_user_by_email(email) do
     query =
       from u in User,
         where: fragment("lower(?)", u.email) == ^String.downcase(String.trim(email))

@@ -8,7 +8,7 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
              limit: 20,
              window: :timer.minutes(15),
              key: &RateLimit.client_ip/1,
-             redirect_to: "/login?via=email"
+             on_reject: &__MODULE__.too_many_attempts/2
            ]
            when action == :create
 
@@ -16,14 +16,13 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
   can come at once, then one more every `window / limit` ms.
 
   `key` gets the conn and returns the value to count requests by, or nil to
-  skip counting. Over the limit, the request is redirected to `redirect_to` with
-  an error flash, so it needs a pipeline that fetches flash.
+  skip counting. Over the limit, `on_reject` gets the conn and how many ms until
+  one more request fits, and returns the response; the plug halts it.
   """
 
   @behaviour Plug
 
   import Plug.Conn
-  import Phoenix.Controller, only: [put_flash: 3, redirect: 2]
 
   require Logger
 
@@ -36,7 +35,7 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
       limit: Keyword.fetch!(opts, :limit),
       window: Keyword.fetch!(opts, :window),
       key: Keyword.fetch!(opts, :key),
-      redirect_to: Keyword.fetch!(opts, :redirect_to)
+      on_reject: Keyword.fetch!(opts, :on_reject)
     }
   end
 
@@ -53,9 +52,9 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
           :ok ->
             conn
 
-          {:error, :rate_limited} ->
+          {:error, {:wait, wait_ms}} ->
             Logger.warning("Rate limit #{opts.name} reached")
-            reject(conn, opts.redirect_to)
+            conn |> opts.on_reject.(wait_ms) |> halt()
         end
     end
   end
@@ -80,13 +79,11 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
     end
   end
 
+  # An IPv4 client reaching an IPv6 socket shows up as ::ffff:a.b.c.d; without
+  # this every IPv4 client would share the /64 0:0:0:0
+  defp network({0, 0, 0, 0, 0, 0xFFFF, ab, cd}),
+    do: {div(ab, 256), rem(ab, 256), div(cd, 256), rem(cd, 256)}
+
   defp network({a, b, c, d, _, _, _, _}), do: {a, b, c, d}
   defp network({_, _, _, _} = ipv4), do: ipv4
-
-  defp reject(conn, redirect_to) do
-    conn
-    |> put_flash(:error, "Too many attempts. Please wait a few minutes and try again.")
-    |> redirect(to: redirect_to)
-    |> halt()
-  end
 end

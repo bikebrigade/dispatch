@@ -16,7 +16,7 @@ defmodule BikeBrigadeWeb.MagicLinkController do
          limit: 20,
          window: :timer.minutes(15),
          key: &RateLimit.client_ip/1,
-         redirect_to: "/login?via=email"
+         on_reject: &__MODULE__.too_many_attempts/2
        ]
        when action == :create
 
@@ -26,7 +26,7 @@ defmodule BikeBrigadeWeb.MagicLinkController do
          limit: 5,
          window: :timer.minutes(15),
          key: &__MODULE__.email_key/1,
-         redirect_to: "/login?via=email"
+         on_reject: &__MODULE__.too_many_attempts/2
        ]
        when action == :create
 
@@ -60,6 +60,20 @@ defmodule BikeBrigadeWeb.MagicLinkController do
         |> put_flash(:error, "That sign-in link is invalid or has expired. Please try again.")
         |> redirect(to: ~p"/login?via=email")
     end
+  end
+
+  @doc false
+  @spec too_many_attempts(Plug.Conn.t(), pos_integer()) :: Plug.Conn.t()
+  def too_many_attempts(conn, wait_ms) do
+    email =
+      case conn.params do
+        %{"magic_link" => %{"email" => email}} when is_binary(email) -> email
+        _ -> ""
+      end
+
+    conn
+    |> put_status(:too_many_requests)
+    |> AuthenticationController.render_sign_in(:email, email: email, retry_in: wait_ms)
   end
 
   @doc false

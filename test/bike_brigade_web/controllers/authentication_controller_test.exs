@@ -37,14 +37,66 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
       conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
 
       token = code_for(conn)
-      conn = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: "not a token"}})
+      conn = post(conn, ~p"/login", %{login: %{token_attempt: "not a token"}})
 
-      assert redirected_to(conn) == ~p"/login?login[phone]=#{user.phone}"
-      conn = get(conn, ~p"/login?login[phone]=#{user.phone}")
-      assert html_response(conn, 200) =~ "Access code is invalid. Please try again."
+      html = html_response(conn, 200)
+      assert html =~ "Access code is invalid. Please try again."
+      assert html =~ "We sent an authentication code to your phone number"
+      assert html =~ user.phone
 
       # Token is not regenerated after error
       assert code_for(conn) == token
+    end
+
+    test "a phone number in the query string doesn't say whether it has an account", %{
+      conn: conn,
+      user: user
+    } do
+      known = conn |> get(~p"/login?#{%{login: %{phone: user.phone}}}") |> html_response(200)
+
+      unknown =
+        build_conn() |> get(~p"/login?#{%{login: %{phone: "6475550142"}}}") |> html_response(200)
+
+      refute known =~ "We sent an authentication code"
+      refute unknown =~ "find your number"
+      assert strip_tokens(known) == strip_tokens(unknown)
+    end
+
+    test "login params of the wrong shape are a bad request, not a crash", %{conn: conn} do
+      for login <- [%{phone: %{"a" => "b"}}, %{phone: ["x"]}, "foo", ["x"]] do
+        conn = post(conn, ~p"/login", %{login: login})
+        assert html_response(conn, 400) =~ "Sign in to your Bike Brigade account"
+      end
+    end
+
+    test "a user removed before entering their code is sent back to sign in", %{
+      conn: conn,
+      user: user
+    } do
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
+      token = code_for(conn)
+      BikeBrigade.Repo.delete!(user)
+
+      conn = post(conn, ~p"/login", %{login: %{token_attempt: token}})
+
+      assert redirected_to(conn) == ~p"/login"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Please try again"
+      refute get_session(conn, :user_id)
+    end
+
+    test "cancelling from a stale code form returns to a fresh login page", %{
+      conn: conn,
+      user: user
+    } do
+      conn = post(conn, ~p"/login", %{login: %{phone: user.phone}})
+      stale_csrf_token = csrf_token(conn)
+
+      conn =
+        build_conn()
+        |> enable_csrf_protection()
+        |> delete(~p"/login", %{_csrf_token: stale_csrf_token})
+
+      assert redirected_to(conn, 303) == ~p"/login"
     end
 
     test "logs you in with valid token", %{conn: conn, user: user} do
@@ -192,7 +244,7 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
       huge = String.duplicate("1", 2_000_000)
       result = post(conn, ~p"/login", %{login: %{phone: user.phone, token_attempt: huge}})
 
-      assert redirected_to(result) =~ ~p"/login"
+      assert html_response(result, 200) =~ "Access code is invalid. Please try again."
       assert GenServer.whereis(AuthenticationMessenger.name()) == messenger
 
       # Refused before reaching the messenger, so it doesn't use up a guess
@@ -269,8 +321,9 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
         |> put_req_header("fly-client-ip", "203.0.113.4")
         |> post(~p"/login", %{login: %{phone: "(647) 555-0100"}})
 
-      assert redirected_to(conn) == ~p"/login"
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Please wait"
+      html = html_response(conn, 429)
+      assert error_alert(html) == "Too many attempts. Please try again in 2 seconds."
+      assert phone_value(html) == "+16475550100"
     end
 
     test "checking codes doesn't count toward the phone backoff", %{conn: conn} do
@@ -301,7 +354,8 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
         |> put_req_header("fly-client-ip", "203.0.113.40")
         |> post(~p"/login", %{login: %{phone: "not a number"}})
 
-      assert Phoenix.Flash.get(refused.assigns.flash, :error) =~ "a few minutes"
+      assert error_alert(html_response(refused, 429)) ==
+               "Too many attempts. Please try again in 30 seconds."
 
       conn =
         conn
@@ -331,15 +385,34 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
         post(conn, ~p"/login", %{login: %{phone: "6475550100"}})
       end
 
+      # The backoff never waits more than a minute, so minutes mean this limit refused it
       conn = post(conn, ~p"/login", %{login: %{phone: "6475550100"}})
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "a few minutes"
+      assert error_alert(html_response(conn, 429)) =~ ~r/try again in \d+ minutes/
 
       other =
         build_conn()
         |> put_req_header("fly-client-ip", "203.0.113.11")
         |> post(~p"/login", %{login: %{phone: "6475550100"}})
 
-      refute (Phoenix.Flash.get(other.assigns.flash, :error) || "") =~ "a few minutes"
+      refute (other |> response(other.status) |> error_alert() || "") =~ "minutes"
     end
   end
+
+  defp error_alert(html) do
+    case html |> Floki.parse_document!() |> Floki.find("#sign-in-error") do
+      [] -> nil
+      alert -> alert |> Floki.text() |> String.trim()
+    end
+  end
+
+  defp phone_value(html) do
+    html
+    |> Floki.parse_document!()
+    |> Floki.attribute("#login-form input[type=tel]", "value")
+    |> hd()
+  end
+
+  # Pages differ only by their CSRF tokens
+  defp strip_tokens(html),
+    do: Regex.replace(~r/(csrf-token" content=|_csrf_token"[^>]*value=)"[^"]*"/, html, "\1")
 end

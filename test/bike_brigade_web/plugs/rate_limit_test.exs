@@ -17,6 +17,14 @@ defmodule BikeBrigadeWeb.Plugs.RateLimitTest do
     refute client_ip("2001:db8:1:2::1") == client_ip("2001:db8:1:3::1")
   end
 
+  test "counts IPv4 addresses written as IPv6 by their IPv4 address" do
+    assert client_ip("::ffff:203.0.113.1") == client_ip("203.0.113.1")
+    refute client_ip("::ffff:203.0.113.1") == client_ip("::ffff:203.0.113.2")
+
+    mapped = %{conn(:post, "/login") | remote_ip: {0, 0, 0, 0, 0, 0xFFFF, 0xCB00, 0x7101}}
+    assert RateLimit.client_ip(mapped) == {203, 0, 113, 1}
+  end
+
   test "counts IPv4 clients by address" do
     refute client_ip("203.0.113.1") == client_ip("203.0.113.2")
   end

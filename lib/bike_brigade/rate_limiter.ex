@@ -26,9 +26,10 @@ defmodule BikeBrigade.RateLimiter do
   Adds one request at `now_ms` to `key`'s `BikeBrigade.LeakyBucket`, which holds
   `limit` requests and drains `limit` every `window_ms`.
 
-  Returns `{:error, :rate_limited}` when the bucket is full.
+  Returns how many ms until one more request fits when the bucket is full.
   """
-  @spec hit(term(), pos_integer(), pos_integer(), integer()) :: :ok | {:error, :rate_limited}
+  @spec hit(term(), pos_integer(), pos_integer(), integer()) ::
+          :ok | {:error, {:wait, pos_integer()}}
   def hit(key, limit, window_ms, now_ms) do
     bucket_key = {:bucket, digest(key)}
     stored = lookup(bucket_key)
@@ -39,8 +40,8 @@ defmodule BikeBrigade.RateLimiter do
           do: :ok,
           else: hit(key, limit, window_ms, now_ms)
 
-      {:error, :full} ->
-        {:error, :rate_limited}
+      {:error, {:wait, _ms}} = error ->
+        error
     end
   end
 

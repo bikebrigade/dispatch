@@ -4,6 +4,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   import Plug.Conn
 
   alias BikeBrigade.Accounts
+  alias BikeBrigade.Accounts.User
   alias BikeBrigade.AuthenticationMessenger
   alias BikeBrigade.EctoPhoneNumber
   alias BikeBrigadeWeb.Plugs.{Backoff, RateLimit}
@@ -46,7 +47,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
          limit: 30,
          window: :timer.minutes(15),
          key: &__MODULE__.client_ip_key/1,
-         redirect_to: "/login"
+         on_reject: &__MODULE__.too_many_attempts/2
        ]
        when action == :login
 
@@ -56,7 +57,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
          limit: 10,
          window: :timer.minutes(15),
          key: &__MODULE__.client_phone_key/1,
-         redirect_to: "/login"
+         on_reject: &__MODULE__.too_many_attempts/2
        ]
        when action == :login
 
@@ -70,64 +71,92 @@ defmodule BikeBrigadeWeb.AuthenticationController do
          base: :timer.seconds(2),
          max: :timer.minutes(1),
          reset: :timer.minutes(15),
-         redirect_to: "/login"
+         on_reject: &__MODULE__.too_many_attempts/2
        ]
        when action == :login
 
-  def show(conn, %{"login" => attrs}) do
-    case Login.validate_phone(attrs) do
-      {:ok, login} -> render_code_form(conn, Ecto.Changeset.change(login))
-      {:error, %Ecto.Changeset{} = changeset} -> render_sign_in(conn, changeset, :phone)
-    end
-  end
-
   def show(conn, %{"sent" => "email"}) do
-    render(conn, :show, state: :link_sent, layout: false)
+    render(conn, :show, state: :link_sent, error: nil, retry_in: nil, layout: false)
   end
 
   def show(conn, params) do
     via = if params["via"] == "email", do: :email, else: :phone
-    render_sign_in(conn, Ecto.Changeset.change(%Login{}), via)
+    render_sign_in(conn, via)
   end
 
-  defp render_sign_in(conn, changeset, via) do
+  @doc """
+  Renders the sign-in page with the `:phone` or `:email` form showing. Takes the
+  phone form's `:changeset`, the `:email` to fill in, and `:retry_in`, the ms
+  until a rate-limited request may try again.
+  """
+  @spec render_sign_in(Plug.Conn.t(), :phone | :email, keyword()) :: Plug.Conn.t()
+  def render_sign_in(conn, via, opts \\ []) do
     render(conn, :show,
       state: :sign_in,
       via: via,
-      changeset: changeset,
-      email_form: Phoenix.Component.to_form(%{"email" => ""}, as: :magic_link),
+      changeset: Keyword.get_lazy(opts, :changeset, fn -> Ecto.Changeset.change(%Login{}) end),
+      email_form:
+        Phoenix.Component.to_form(%{"email" => Keyword.get(opts, :email, "")}, as: :magic_link),
+      error: nil,
+      retry_in: Keyword.get(opts, :retry_in),
       layout: false
     )
   end
 
-  defp render_code_form(conn, changeset) do
-    render(conn, :show, state: :token, changeset: changeset, layout: false)
+  @doc false
+  @spec too_many_attempts(Plug.Conn.t(), pos_integer()) :: Plug.Conn.t()
+  def too_many_attempts(conn, wait_ms) do
+    phone =
+      case conn.params do
+        %{"login" => %{"phone" => phone}} when is_binary(phone) -> phone
+        _ -> ""
+      end
+
+    # No action on the changeset, so the number keeps what was typed without showing errors
+    changeset = Ecto.Changeset.cast(%Login{}, %{"phone" => phone}, [:phone])
+
+    conn
+    |> put_status(:too_many_requests)
+    |> render_sign_in(:phone, changeset: changeset, retry_in: wait_ms)
   end
 
-  def login(conn, %{"login" => %{"phone" => phone, "token_attempt" => token_attempt}})
+  defp render_code_form(conn, phone, error \\ nil) do
+    render(conn, :show,
+      state: :token,
+      changeset: Ecto.Changeset.change(%Login{phone: phone}),
+      error: error,
+      retry_in: nil,
+      layout: false
+    )
+  end
+
+  def login(conn, %{"login" => %{"token_attempt" => token_attempt}})
       when is_binary(token_attempt) do
-    case AuthenticationMessenger.validate_token(get_session(conn, :login_id), token_attempt) do
-      {:ok, phone} ->
-        user = Accounts.get_user_by_phone(phone)
+    with {:ok, phone} <-
+           AuthenticationMessenger.validate_token(get_session(conn, :login_id), token_attempt),
+         %User{} = user <- Accounts.get_user_by_phone(phone) do
+      conn
+      |> put_flash(:info, "Welcome!")
+      |> do_login(user)
+      |> redirect(to: signed_in_path(conn))
+    else
+      {:error, :token_invalid} ->
+        render_code_form(
+          conn,
+          get_session(conn, :login_phone),
+          "Access code is invalid. Please try again."
+        )
 
+      # Expired, or the account went away after the code was sent
+      _ ->
         conn
-        |> put_flash(:info, "Welcome!")
-        |> do_login(user)
-        |> redirect(to: signed_in_path(conn))
-
-      {:error, :token_expired} ->
-        conn
+        |> clear_pending_code()
         |> put_flash(:error, "Access code is expired. Please try again.")
         |> redirect(to: ~p"/login")
-
-      {:error, :token_invalid} ->
-        conn
-        |> put_flash(:error, "Access code is invalid. Please try again.")
-        |> redirect(to: ~p"/login?#{%{login: %{phone: phone}}}")
     end
   end
 
-  def login(conn, %{"login" => %{"phone" => phone}}) do
+  def login(conn, %{"login" => %{"phone" => phone}}) when is_binary(phone) do
     login_id = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
 
     with {:ok, login} <- Login.validate_phone(%{"phone" => phone}),
@@ -135,16 +164,23 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       conn
       |> clear_pending_code()
       |> put_session(:login_id, login_id)
-      |> render_code_form(Ecto.Changeset.change(login))
+      |> put_session(:login_phone, login.phone)
+      |> render_code_form(login.phone)
     else
       {:error, %Ecto.Changeset{} = changeset} ->
-        render_sign_in(conn, changeset, :phone)
+        render_sign_in(conn, :phone, changeset: changeset)
 
       {:error, err} ->
         conn
         |> put_flash(:error, err)
         |> redirect(to: ~p"/login")
     end
+  end
+
+  def login(conn, _params) do
+    conn
+    |> put_status(:bad_request)
+    |> render_sign_in(:phone)
   end
 
   def cancel(conn, _params) do
@@ -158,7 +194,9 @@ defmodule BikeBrigadeWeb.AuthenticationController do
       AuthenticationMessenger.clear_token(login_id)
     end
 
-    delete_session(conn, :login_id)
+    conn
+    |> delete_session(:login_id)
+    |> delete_session(:login_phone)
   end
 
   @doc "Set the session token and live socket for the user"

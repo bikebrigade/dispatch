@@ -1,4 +1,4 @@
-<.sign_in_card flash={@flash}>
+<.sign_in_card flash={@flash} error={@error} retry_in={@retry_in}>
   <div :if={@state == :sign_in} class="flex flex-col gap-4 group/sign-in">
     <fieldset class="fieldset">
       <legend class="text-sm font-medium fieldset-legend">Sign in with</legend>
@@ -106,7 +106,6 @@
       </p>
       <p class="mt-2">Enter it below.</p>
     </div>
-    <input type="hidden" name={f[:phone].name} value={f[:phone].value} />
     <fieldset class="fieldset">
       <label class="text-sm font-medium label text-base-content" for={f[:token_attempt].id}>
         Authentication Code

@@ -11,19 +11,18 @@ defmodule BikeBrigadeWeb.Plugs.Backoff do
              base: :timer.seconds(2),
              max: :timer.minutes(1),
              reset: :timer.minutes(15),
-             redirect_to: "/login"
+             on_reject: &__MODULE__.too_many_attempts/2
            ]
            when action == :login
 
   `key` gets the conn and returns the value to back off on, or nil to skip.
-  A request that comes too soon is redirected to `redirect_to` with an error
-  flash saying how long to wait, so it needs a pipeline that fetches flash.
+  For a request that comes too soon, `on_reject` gets the conn and how many ms
+  to wait, and returns the response; the plug halts it.
   """
 
   @behaviour Plug
 
   import Plug.Conn
-  import Phoenix.Controller, only: [put_flash: 3, redirect: 2]
 
   require Logger
 
@@ -34,7 +33,7 @@ defmodule BikeBrigadeWeb.Plugs.Backoff do
     %{
       name: Keyword.fetch!(opts, :name),
       key: Keyword.fetch!(opts, :key),
-      redirect_to: Keyword.fetch!(opts, :redirect_to),
+      on_reject: Keyword.fetch!(opts, :on_reject),
       backoff: %{
         free: Keyword.fetch!(opts, :free),
         base: Keyword.fetch!(opts, :base),
@@ -59,18 +58,8 @@ defmodule BikeBrigadeWeb.Plugs.Backoff do
 
           {:error, {:wait, wait_ms}} ->
             Logger.warning("Backoff #{opts.name} made a request wait")
-            reject(conn, opts.redirect_to, wait_ms)
+            conn |> opts.on_reject.(wait_ms) |> halt()
         end
     end
   end
-
-  defp reject(conn, redirect_to, wait_ms) do
-    conn
-    |> put_flash(:error, "Too many attempts. Please wait #{wait_text(wait_ms)} and try again.")
-    |> redirect(to: redirect_to)
-    |> halt()
-  end
-
-  defp wait_text(wait_ms) when wait_ms <= 1000, do: "a second"
-  defp wait_text(wait_ms), do: "#{div(wait_ms + 999, 1000)} seconds"
 end

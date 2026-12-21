@@ -16,14 +16,19 @@ defmodule BikeBrigade.LeakyBucket do
 
   @type t :: %__MODULE__{level: non_neg_integer(), updated_at: integer()}
 
-  @doc "Adds a request at `now_ms` to the bucket, or refuses it if the bucket would overflow"
-  @spec add(t() | nil, integer(), pos_integer(), pos_integer()) :: {:ok, t()} | {:error, :full}
+  @doc """
+  Adds a request at `now_ms` to the bucket, or refuses it if the bucket would
+  overflow, saying how many ms until one more request fits.
+  """
+  @spec add(t() | nil, integer(), pos_integer(), pos_integer()) ::
+          {:ok, t()} | {:error, {:wait, pos_integer()}}
   def add(bucket, now_ms, limit, window_ms) do
     level = drained_level(bucket, now_ms, limit) + window_ms
+    overflow = level - limit * window_ms
 
-    if level <= limit * window_ms,
-      do: {:ok, %__MODULE__{level: level, updated_at: now_ms}},
-      else: {:error, :full}
+    if overflow <= 0,
+      do: {:ok, %__MODULE__{level: level, updated_at: latest(bucket, now_ms)}},
+      else: {:error, {:wait, div(overflow + limit - 1, limit)}}
   end
 
   @doc "When the bucket will have drained completely, if nothing more is added"
@@ -31,9 +36,13 @@ defmodule BikeBrigade.LeakyBucket do
   def empty_at(%__MODULE__{level: level, updated_at: updated_at}, limit),
     do: updated_at + div(level + limit - 1, limit)
 
+  # A request stamped before the last one (a paused request, or a clock that
+  # stepped back) mustn't move the clock back, or the next request drains twice
+  defp latest(nil, now_ms), do: now_ms
+  defp latest(%__MODULE__{updated_at: updated_at}, now_ms), do: max(updated_at, now_ms)
+
   defp drained_level(nil, _now_ms, _limit), do: 0
 
-  # max/2 on elapsed: a clock that steps back mustn't refill the bucket
   defp drained_level(%__MODULE__{level: level, updated_at: updated_at}, now_ms, limit),
     do: max(level - max(now_ms - updated_at, 0) * limit, 0)
 end

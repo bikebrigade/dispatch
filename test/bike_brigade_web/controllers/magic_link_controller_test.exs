@@ -32,6 +32,20 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
     assert html_response(conn, 200) =~ "If an account uses that email, we sent it a sign-in link."
   end
 
+  test "an email with a NUL byte gets the same answer as an unknown one", %{conn: conn} do
+    conn = post(conn, ~p"/login/email", %{magic_link: %{email: "a\0@example.com"}})
+    assert redirected_to(conn) == ~p"/login?sent=email"
+  end
+
+  test "a stale email form returns to the email tab", %{conn: conn} do
+    conn =
+      conn
+      |> put_private(:plug_skip_csrf_protection, false)
+      |> post(~p"/login/email", %{_csrf_token: "stale", magic_link: %{email: "a@example.com"}})
+
+    assert redirected_to(conn, 303) == ~p"/login?via=email"
+  end
+
   test "redirects back when email param is missing", %{conn: conn} do
     conn = post(conn, ~p"/login/email", %{})
     assert redirected_to(conn) == ~p"/login?via=email"
@@ -62,7 +76,9 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
     refute get_session(conn, :user_id)
 
     conn = get(recycle(conn), ~p"/login?via=email")
-    assert html_response(conn, 200) =~ "That sign-in link is invalid or has expired."
+
+    assert error_alert(html_response(conn, 200)) ==
+             "That sign-in link is invalid or has expired. Please try again."
   end
 
   describe "rate limits" do
@@ -76,8 +92,11 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
         end
 
         conn = post(conn, ~p"/login/email", %{magic_link: %{email: String.upcase(email)}})
-        assert redirected_to(conn) == ~p"/login?via=email"
-        assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "Too many attempts"
+        html = html_response(conn, 429)
+
+        assert error_alert(html) == "Too many attempts. Please try again in 3 minutes."
+        assert checked_method(html) == "sign-in-with-email"
+        assert email_value(html) == String.upcase(email)
       end
     end
 
@@ -90,8 +109,25 @@ defmodule BikeBrigadeWeb.MagicLinkControllerTest do
       end
 
       conn = post(conn, ~p"/login/email", %{magic_link: %{email: "rider21@example.com"}})
-      assert redirected_to(conn) == ~p"/login?via=email"
+
+      assert error_alert(html_response(conn, 429)) ==
+               "Too many attempts. Please try again in 45 seconds."
     end
+  end
+
+  defp error_alert(html) do
+    html
+    |> Floki.parse_document!()
+    |> Floki.find("#sign-in-error")
+    |> Floki.text()
+    |> String.trim()
+  end
+
+  defp email_value(html) do
+    html
+    |> Floki.parse_document!()
+    |> Floki.attribute("#magic-link-form input[type=email]", "value")
+    |> hd()
   end
 
   defp checked_method(html) do

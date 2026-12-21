@@ -19,7 +19,7 @@ defmodule BikeBrigade.RateLimiterTest do
 
     assert RateLimiter.hit(key, 2, @window, now) == :ok
     assert RateLimiter.hit(key, 2, @window, now + 1) == :ok
-    assert RateLimiter.hit(key, 2, @window, now + 2) == {:error, :rate_limited}
+    assert RateLimiter.hit(key, 2, @window, now + 2) == {:error, {:wait, 29_998}}
   end
 
   test "lets one more through each time a request's worth drains" do
@@ -27,9 +27,9 @@ defmodule BikeBrigade.RateLimiterTest do
     now = @t0 + 20 * @window
 
     for _ <- 1..4, do: assert(RateLimiter.hit(key, 4, @window, now) == :ok)
-    assert RateLimiter.hit(key, 4, @window, now + div(@window, 4) - 1) == {:error, :rate_limited}
+    assert RateLimiter.hit(key, 4, @window, now + div(@window, 4) - 1) == {:error, {:wait, 1}}
     assert RateLimiter.hit(key, 4, @window, now + div(@window, 4)) == :ok
-    assert RateLimiter.hit(key, 4, @window, now + div(@window, 4)) == {:error, :rate_limited}
+    assert RateLimiter.hit(key, 4, @window, now + div(@window, 4)) == {:error, {:wait, 15_000}}
   end
 
   test "counts each key separately" do
@@ -72,7 +72,7 @@ defmodule BikeBrigade.RateLimiterTest do
 
     # Two requests drain in one window. Hit at `now` again so only deleting can let it through.
     RateLimiter.delete_expired(now + @window - 1)
-    assert RateLimiter.hit(key, 2, @window, now) == {:error, :rate_limited}
+    assert RateLimiter.hit(key, 2, @window, now) == {:error, {:wait, 30_000}}
 
     RateLimiter.delete_expired(now + @window)
     assert RateLimiter.hit(key, 2, @window, now) == :ok

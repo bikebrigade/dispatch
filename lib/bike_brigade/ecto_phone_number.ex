@@ -31,6 +31,8 @@ defmodule BikeBrigade.EctoPhoneNumber do
       end
     end
 
+    def cast(_), do: :error
+
     def load(data) when is_binary(data), do: {:ok, data}
     def dump(data) when is_binary(data), do: {:ok, data}
   end
