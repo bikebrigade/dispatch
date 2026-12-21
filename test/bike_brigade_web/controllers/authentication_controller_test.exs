@@ -13,7 +13,7 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
 
     test "shows the login page", %{conn: conn} do
       conn = get(conn, ~p"/login")
-      assert html_response(conn, 200) =~ "Sign into your Bike Brigade account"
+      assert html_response(conn, 200) =~ "Sign in to your Bike Brigade account"
     end
 
     test "errors when you send an invalid  number", %{conn: conn} do

@@ -7,6 +7,8 @@ defmodule BikeBrigadeWeb.MagicLinkController do
   alias BikeBrigadeWeb.AuthenticationController
   alias BikeBrigadeWeb.Plugs.RateLimit
 
+  plug :put_view, html: BikeBrigadeWeb.AuthenticationHTML
+
   # Known and unknown addresses count the same, so the limit reveals nothing about accounts
   plug RateLimit,
        [
@@ -14,7 +16,7 @@ defmodule BikeBrigadeWeb.MagicLinkController do
          limit: 20,
          window: :timer.minutes(15),
          key: &RateLimit.client_ip/1,
-         redirect_to: "/login/email"
+         redirect_to: "/login?via=email"
        ]
        when action == :create
 
@@ -24,14 +26,9 @@ defmodule BikeBrigadeWeb.MagicLinkController do
          limit: 5,
          window: :timer.minutes(15),
          key: &__MODULE__.email_key/1,
-         redirect_to: "/login/email"
+         redirect_to: "/login?via=email"
        ]
        when action == :create
-
-  def new(conn, _params) do
-    conn
-    |> render("new.html", form: email_form(), sent: false, layout: false)
-  end
 
   def create(conn, %{"magic_link" => %{"email" => email}}) when is_binary(email) do
     if user = Accounts.get_user_by_email(email) do
@@ -40,16 +37,14 @@ defmodule BikeBrigadeWeb.MagicLinkController do
     end
 
     # Same page either way; timing still differs slightly for known accounts
-    conn
-    |> render("new.html", form: email_form(), sent: true, layout: false)
+    redirect(conn, to: ~p"/login?sent=email")
   end
 
-  def create(conn, _params), do: redirect(conn, to: ~p"/login/email")
+  def create(conn, _params), do: redirect(conn, to: ~p"/login?via=email")
 
   # Only shows a button: email scanners that open links must not use up the token
   def show(conn, %{"token" => token}) do
-    conn
-    |> render("show.html", token: token, layout: false)
+    render(conn, :magic_link, token: token, layout: false)
   end
 
   def login(conn, %{"token" => token}) do
@@ -63,7 +58,7 @@ defmodule BikeBrigadeWeb.MagicLinkController do
       _ ->
         conn
         |> put_flash(:error, "That sign-in link is invalid or has expired. Please try again.")
-        |> redirect(to: ~p"/login/email")
+        |> redirect(to: ~p"/login?via=email")
     end
   end
 
@@ -72,6 +67,4 @@ defmodule BikeBrigadeWeb.MagicLinkController do
     do: email |> String.trim() |> String.downcase()
 
   def email_key(%Plug.Conn{}), do: nil
-
-  defp email_form(), do: Phoenix.Component.to_form(%{"email" => ""}, as: :magic_link)
 end

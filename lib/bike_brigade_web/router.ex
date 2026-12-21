@@ -86,7 +86,6 @@ defmodule BikeBrigadeWeb.Router do
     post "/login", AuthenticationController, :login
     delete "/login", AuthenticationController, :cancel
 
-    get "/login/email", MagicLinkController, :new
     post "/login/email", MagicLinkController, :create
     get "/login/email/:token", MagicLinkController, :show
     post "/login/email/:token", MagicLinkController, :login

@@ -8,7 +8,7 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
              limit: 20,
              window: :timer.minutes(15),
              key: &RateLimit.client_ip/1,
-             redirect_to: "/login/email"
+             redirect_to: "/login?via=email"
            ]
            when action == :create
 

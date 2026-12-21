@@ -76,23 +76,32 @@ defmodule BikeBrigadeWeb.AuthenticationController do
 
   def show(conn, %{"login" => attrs}) do
     case Login.validate_phone(attrs) do
-      {:ok, login} ->
-        changeset = Ecto.Changeset.change(login)
-
-        conn
-        |> render("show.html", state: :token, changeset: changeset, layout: false)
-
-      {:error, %Ecto.Changeset{} = changeset} ->
-        conn
-        |> render("show.html", state: :phone, changeset: changeset, layout: false)
+      {:ok, login} -> render_code_form(conn, Ecto.Changeset.change(login))
+      {:error, %Ecto.Changeset{} = changeset} -> render_sign_in(conn, changeset, :phone)
     end
   end
 
-  def show(conn, _params) do
-    changeset = Ecto.Changeset.change(%Login{})
+  def show(conn, %{"sent" => "email"}) do
+    render(conn, :show, state: :link_sent, layout: false)
+  end
 
-    conn
-    |> render("show.html", state: :phone, changeset: changeset, layout: false)
+  def show(conn, params) do
+    via = if params["via"] == "email", do: :email, else: :phone
+    render_sign_in(conn, Ecto.Changeset.change(%Login{}), via)
+  end
+
+  defp render_sign_in(conn, changeset, via) do
+    render(conn, :show,
+      state: :sign_in,
+      via: via,
+      changeset: changeset,
+      email_form: Phoenix.Component.to_form(%{"email" => ""}, as: :magic_link),
+      layout: false
+    )
+  end
+
+  defp render_code_form(conn, changeset) do
+    render(conn, :show, state: :token, changeset: changeset, layout: false)
   end
 
   def login(conn, %{"login" => %{"phone" => phone, "token_attempt" => token_attempt}})
@@ -123,16 +132,13 @@ defmodule BikeBrigadeWeb.AuthenticationController do
 
     with {:ok, login} <- Login.validate_phone(%{"phone" => phone}),
          :ok <- AuthenticationMessenger.generate_token(login_id, login.phone) do
-      changeset = Ecto.Changeset.change(login)
-
       conn
       |> clear_pending_code()
       |> put_session(:login_id, login_id)
-      |> render("show.html", state: :token, changeset: changeset, layout: false)
+      |> render_code_form(Ecto.Changeset.change(login))
     else
       {:error, %Ecto.Changeset{} = changeset} ->
-        conn
-        |> render("show.html", state: :phone, changeset: changeset, layout: false)
+        render_sign_in(conn, changeset, :phone)
 
       {:error, err} ->
         conn
