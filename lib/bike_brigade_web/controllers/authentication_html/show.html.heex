@@ -2,8 +2,8 @@
   <div :if={@state == :sign_in} class="flex flex-col gap-4 group/sign-in">
     <fieldset class="fieldset">
       <legend class="text-sm font-medium fieldset-legend">Sign in with</legend>
-      <div class="w-full tabs tabs-box">
-        <label class="flex-1 gap-2 tab">
+      <div class="w-full tabs tabs-box bg-base-300">
+        <label class="flex-1 gap-2 tab text-base-content has-checked:bg-primary/80 has-checked:text-primary-content">
           <input
             type="radio"
             name="sign_in_with"
@@ -13,7 +13,7 @@
           />
           <Heroicons.device_phone_mobile class="w-5 h-5" /> Phone
         </label>
-        <label class="flex-1 gap-2 tab">
+        <label class="flex-1 gap-2 tab text-base-content has-checked:bg-primary/80 has-checked:text-primary-content">
           <input
             type="radio"
             name="sign_in_with"
