@@ -41,7 +41,7 @@ defmodule BikeBrigade.Accounts.User do
     |> cast(attrs, [:name, :email, :phone, :signature_on_messages])
     |> validate_required([:name, :email, :phone])
     |> unique_constraint(:phone)
-    |> unique_constraint(:email)
+    |> unique_constraint(:email, name: :users_lower_email_index)
   end
 
   @doc "Changes only the user's feature flags"

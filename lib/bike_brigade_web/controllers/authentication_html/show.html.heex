@@ -1,99 +1,146 @@
-<.flash kind={:info} title="Success!" flash={@flash} />
-<.flash kind={:warn} title="Alert!" flash={@flash} />
-<.flash kind={:error} title="Error!" flash={@flash} />
-
-<div class="px-8 mx-auto max-w-7xl sm:px-6 lg:px-8">
-  <div class="flex flex-col justify-center py-12 min-h-screen-safe bg-gray-50 sm:px-6 lg:px-8">
-    <div class="sm:mx-auto sm:w-full sm:max-w-md">
-      <img
-        class="w-auto mx-auto h-28"
-        src={~p"/images/bike-brigade-black.svg"}
-        alt="Toronto Bike Brigade"
-      />
-      <h2 class="mt-6 text-3xl font-extrabold leading-9 text-center text-gray-900 lg:text-4xl lg:leading-10">
-        Sign into your Bike Brigade account
-      </h2>
-    </div>
-
-    <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-      <div class="px-4 py-8 bg-white shadow-sm sm:rounded-lg sm:px-10">
-        <.simple_form
-          :let={f}
-          :if={@state == :phone}
-          for={@changeset}
-          id="login-form"
-          action={~p"/login"}
-        >
-          <.input type="tel" field={f[:phone]} label="Phone Number" />
-
-          <.button type="submit" class="w-full">Get Login Code</.button>
-
-          <div class="relative">
-            <div class="absolute inset-0 flex items-center">
-              <div class="w-full border-t border-gray-300"></div>
-            </div>
-            <div class="relative flex justify-center text-sm">
-              <span class="px-2 text-gray-500 bg-white"> Not a volunteer yet? </span>
-            </div>
-          </div>
-
-          <div class="text-center ">
-            <.button
-              href="https://www.bikebrigade.ca/volunteer-rider-sign-up"
-              color={:white}
-              size={:small}
-            >
-              Sign Up!
-            </.button>
-          </div>
-
-          <p class="text-xs text-center ">
-            Need help? Email
-            <a class="link" href="mailto:tech@bikebrigade.ca">
-              tech@bikebrigade.ca
-            </a>
-          </p>
-        </.simple_form>
-
-        <.simple_form
-          :let={f}
-          :if={@state == :token}
-          for={@changeset}
-          action={~p"/login"}
-          id="login-form2"
-        >
-          <div class="text-sm font-medium leading-5 text-gray-700">
-            <p role="notice">
-              We sent an authentication code to your phone number: <span class="text-xs font-semibold text-gray-600">
-                <%= @changeset.data.phone %>
-              </span>.
-            </p>
-            <p class="mt-2">
-              Enter it below.
-            </p>
-          </div>
-          <.input type="hidden" field={f[:phone]} />
-          <.input
-            type="text"
-            field={f[:token_attempt]}
-            label="Authentication Code"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            pattern="\d{6}"
+<.sign_in_card flash={@flash} error={@error}>
+  <div :if={@state == :sign_in} class="flex flex-col gap-4 group/sign-in">
+    <fieldset class="fieldset">
+      <legend class="text-sm font-medium fieldset-legend">Sign in with</legend>
+      <div class="w-full tabs tabs-box bg-base-300">
+        <label class="flex-1 gap-2 tab text-base-content has-checked:bg-primary/80 has-checked:text-primary-content">
+          <input
+            type="radio"
+            name="sign_in_with"
+            id="sign-in-with-phone"
+            class="sr-only"
+            checked={@via == :phone}
           />
-          <:actions>
-            <.button
-              color={:white}
-              class="w-full"
-              href={~p"/login?phone=#{@changeset.data.phone}"}
-              method="delete"
-            >
-              Cancel
-            </.button>
-            <.button type="submit" class="w-full">Sign in</.button>
-          </:actions>
-        </.simple_form>
+          <Heroicons.device_phone_mobile class="w-5 h-5" /> Phone
+        </label>
+        <label class="flex-1 gap-2 tab text-base-content has-checked:bg-primary/80 has-checked:text-primary-content">
+          <input
+            type="radio"
+            name="sign_in_with"
+            id="sign-in-with-email"
+            class="sr-only"
+            checked={@via == :email}
+          />
+          <Heroicons.envelope class="w-5 h-5" /> Email
+        </label>
       </div>
+    </fieldset>
+
+    <.form
+      :let={f}
+      for={@changeset}
+      id="login-form"
+      action={~p"/login"}
+      class="flex flex-col gap-4 group-has-[#sign-in-with-email:checked]/sign-in:hidden"
+    >
+      <input type="hidden" name={f[:type].name} value={:phone} />
+      <fieldset class="fieldset">
+        <label class="text-sm font-medium label text-base-content" for={f[:phone].id}>
+          Phone number
+        </label>
+        <input
+          type="tel"
+          id={f[:phone].id}
+          name={f[:phone].name}
+          value={f[:phone].value}
+          class={["w-full input", f[:phone].errors != [] && "input-error"]}
+          placeholder="416 555 0123"
+          autocomplete="tel"
+        />
+        <.error :for={error <- f[:phone].errors}>
+          {BikeBrigadeWeb.CoreComponents.translate_error(error)}
+        </.error>
+        <p class="text-sm text-base-content/60">We'll text you a 6-digit login code.</p>
+      </fieldset>
+      <button type="submit" class="btn btn-primary btn-block">Get Login Code</button>
+    </.form>
+
+    <.form
+      for={@email_form}
+      id="magic-link-form"
+      action={~p"/login"}
+      class="flex-col hidden gap-4 group-has-[#sign-in-with-email:checked]/sign-in:flex"
+    >
+      <input type="hidden" name={@email_form[:type].name} value={:email} />
+      <fieldset class="fieldset">
+        <label class="text-sm font-medium label text-base-content" for={@email_form[:email].id}>
+          Email
+        </label>
+        <input
+          type="email"
+          id={@email_form[:email].id}
+          name={@email_form[:email].name}
+          value={@email_form[:email].value}
+          class="w-full input"
+          placeholder="you@example.com"
+          autocomplete="email"
+          required
+        />
+        <p class="text-sm text-base-content/60">We'll email you a link that signs you in.</p>
+      </fieldset>
+      <button type="submit" class="btn btn-primary btn-block">Email me a sign-in link</button>
+    </.form>
+
+    <div class="text-sm divider text-base-content/60">Not a volunteer yet?</div>
+
+    <div class="text-center">
+      <a href="https://www.bikebrigade.ca/volunteer-rider-sign-up" class="btn btn-outline">
+        Sign Up!
+      </a>
     </div>
+
+    <p class="text-sm text-center text-base-content/80">
+      Need help? Email <a class="link" href="mailto:tech@bikebrigade.ca">tech@bikebrigade.ca</a>
+    </p>
   </div>
-</div>
+
+  <.form
+    :let={f}
+    :if={@state == :token}
+    for={@changeset}
+    action={~p"/login"}
+    id="login-form2"
+    class="flex flex-col gap-4"
+  >
+    <input type="hidden" name={f[:type].name} value={:phone} />
+    <div class="text-sm text-base-content">
+      <p role="notice">
+        We sent an authentication code to your phone number: <span class="font-semibold">{@changeset.data.phone}</span>.
+      </p>
+      <p class="mt-2">Enter it below.</p>
+    </div>
+    <fieldset class="fieldset">
+      <label class="text-sm font-medium label text-base-content" for={f[:token_attempt].id}>
+        Authentication Code
+      </label>
+      <input
+        type="text"
+        id={f[:token_attempt].id}
+        name={f[:token_attempt].name}
+        class="w-full input"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        pattern="\d{6}"
+      />
+    </fieldset>
+    <div class="flex gap-4">
+      <.link href={~p"/login"} method="delete" class="flex-1 btn">Cancel</.link>
+      <button type="submit" class="flex-1 btn btn-primary">Sign in</button>
+    </div>
+  </.form>
+
+  <div :if={@state == :link_sent} class="flex flex-col gap-4">
+    <div class="flex items-center justify-center mx-auto rounded-full size-12 bg-primary/10 text-primary">
+      <Heroicons.envelope class="size-6" />
+    </div>
+    <h3 class="text-lg font-semibold text-center text-base-content">Check your email</h3>
+    <p role="notice" class="text-sm text-center text-base-content">
+      If an account uses that email, we sent it a sign-in link.
+      It works once and expires in 15 minutes.
+    </p>
+    <p class="text-sm text-center text-base-content/60">Can't find it? Check your spam folder.</p>
+    <.link navigate={~p"/login?via=email"} class="text-sm text-center link">
+      Use a different phone or email
+    </.link>
+  </div>
+</.sign_in_card>

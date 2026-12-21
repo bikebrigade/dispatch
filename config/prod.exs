@@ -19,4 +19,6 @@ config :bike_brigade, :slack, adapter: BikeBrigade.SlackApi.Http
 
 config :bike_brigade, :sms_service, adapter: BikeBrigade.SmsService.Twilio
 
+config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.Swoosh
+
 config :logger, level: :info

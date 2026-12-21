@@ -26,6 +26,25 @@ defmodule BikeBrigade.AccountsTest do
       assert Accounts.get_user_by_phone("6475559999") == nil
     end
 
+    test "get_user_by_email/1 ignores case and surrounding spaces" do
+      user = fixture(:user, %{email: "Rider@Example.com"})
+      assert Accounts.get_user_by_email(" rider@EXAMPLE.com ") == user
+      assert Accounts.get_user_by_email("someone-else@example.com") == nil
+    end
+
+    test "two users can't have emails that differ only in case" do
+      fixture(:user, %{email: "rider@example.com"})
+
+      assert {:error, changeset} =
+               Accounts.create_user_as_admin(%{
+                 name: "Other Rider",
+                 email: "RIDER@example.com",
+                 phone: "6475557777"
+               })
+
+      assert %{email: ["has already been taken"]} = errors_on(changeset)
+    end
+
     test "get_users/1 returns the users with given ids" do
       user = fixture(:user)
       assert Accounts.get_users([user.id]) == [user]

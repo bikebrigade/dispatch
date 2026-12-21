@@ -4,7 +4,10 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   import Plug.Conn
 
   alias BikeBrigade.Accounts
+  alias BikeBrigade.Accounts.User
   alias BikeBrigade.AuthenticationMessenger
+  alias BikeBrigade.MagicLinkMessenger
+  alias BikeBrigade.EctoPhoneNumber
 
   defmodule Login do
     use BikeBrigade.Schema
@@ -14,8 +17,21 @@ defmodule BikeBrigadeWeb.AuthenticationController do
 
     @primary_key false
     embedded_schema do
+      field :type, Ecto.Enum, values: [:phone, :email, :email_link]
       field :phone, EctoPhoneNumber.Canadian
       field :token_attempt, :string
+    end
+
+    @doc "Casts the sign-in method a `POST /login` asks for"
+    @spec cast_type(map()) :: {:ok, :phone | :email | :email_link} | {:error, Ecto.Changeset.t()}
+    def cast_type(attrs) do
+      with {:ok, %Login{type: type}} <-
+             %Login{}
+             |> cast(attrs, [:type])
+             |> validate_required([:type])
+             |> apply_action(:validate) do
+        {:ok, type}
+      end
     end
 
     def validate_phone(attrs) do
@@ -36,61 +52,94 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
-  def show(conn, %{"login" => attrs}) do
-    case Login.validate_phone(attrs) do
-      {:ok, login} ->
-        changeset = Ecto.Changeset.change(login)
+  # Only shows a button: email scanners that open links must not use up the token
+  def show(conn, %{"token" => token}) when is_binary(token) do
+    render(conn, :magic_link, token: token, layout: false)
+  end
 
-        conn
-        |> render("show.html", state: :token, changeset: changeset, layout: false)
+  def show(conn, %{"sent" => "email"}) do
+    render(conn, :show, state: :link_sent, error: nil, layout: false)
+  end
 
-      {:error, %Ecto.Changeset{} = changeset} ->
-        conn
-        |> render("show.html", state: :phone, changeset: changeset, layout: false)
+  def show(conn, params) do
+    via = if params["via"] == "email", do: :email, else: :phone
+    render_sign_in(conn, via)
+  end
+
+  @doc """
+  Renders the sign-in page with the `:phone` or `:email` form showing. Takes the
+  phone form's `:changeset` and the `:email` to fill in.
+  """
+  @spec render_sign_in(Plug.Conn.t(), :phone | :email, keyword()) :: Plug.Conn.t()
+  def render_sign_in(conn, via, opts \\ []) do
+    render(conn, :show,
+      state: :sign_in,
+      via: via,
+      changeset: Keyword.get_lazy(opts, :changeset, fn -> Ecto.Changeset.change(%Login{}) end),
+      email_form:
+        Phoenix.Component.to_form(%{"email" => Keyword.get(opts, :email, "")}, as: :login),
+      error: nil,
+      layout: false
+    )
+  end
+
+  defp render_code_form(conn, phone, error \\ nil) do
+    render(conn, :show,
+      state: :token,
+      changeset: Ecto.Changeset.change(%Login{phone: phone}),
+      error: error,
+      layout: false
+    )
+  end
+
+  def login(conn, %{"login" => %{} = attrs}) do
+    case Login.cast_type(attrs) do
+      {:ok, type} -> sign_in(conn, type, attrs)
+      {:error, _changeset} -> bad_request(conn)
     end
   end
 
-  def show(conn, _params) do
-    changeset = Ecto.Changeset.change(%Login{})
+  def login(conn, _params), do: bad_request(conn)
 
-    conn
-    |> render("show.html", state: :phone, changeset: changeset, layout: false)
-  end
+  defp sign_in(conn, :phone, %{"token_attempt" => token_attempt})
+       when is_binary(token_attempt) do
+    with {:ok, phone} <-
+           AuthenticationMessenger.validate_token(get_session(conn, :login_id), token_attempt),
+         %User{} = user <- Accounts.get_user_by_phone(phone) do
+      conn
+      |> put_flash(:info, "Welcome!")
+      |> do_login(user)
+      |> redirect(to: signed_in_path(conn))
+    else
+      {:error, :token_invalid} ->
+        render_code_form(
+          conn,
+          get_session(conn, :login_phone),
+          "Access code is invalid. Please try again."
+        )
 
-  def login(conn, %{"login" => %{"phone" => phone, "token_attempt" => token_attempt}})
-      when not is_nil(token_attempt) do
-    case AuthenticationMessenger.validate_token(phone, token_attempt) do
-      :ok ->
-        user = Accounts.get_user_by_phone(phone)
-
+      # Expired, or the account went away after the code was sent
+      _ ->
         conn
-        |> put_flash(:info, "Welcome!")
-        |> do_login(user)
-        |> redirect(to: signed_in_path(conn))
-
-      {:error, :token_expired} ->
-        conn
+        |> clear_pending_code()
         |> put_flash(:error, "Access code is expired. Please try again.")
         |> redirect(to: ~p"/login")
-
-      {:error, :token_invalid} ->
-        conn
-        |> put_flash(:error, "Access code is invalid. Please try again.")
-        |> redirect(to: ~p"/login?#{%{login: %{phone: phone}}}")
     end
   end
 
-  def login(conn, %{"login" => %{"phone" => phone}}) do
-    with {:ok, login} <- Login.validate_phone(%{"phone" => phone}),
-         :ok <- AuthenticationMessenger.generate_token(login.phone) do
-      changeset = Ecto.Changeset.change(login)
+  defp sign_in(conn, :phone, %{"phone" => phone}) when is_binary(phone) do
+    login_id = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
 
+    with {:ok, login} <- Login.validate_phone(%{"phone" => phone}),
+         :ok <- AuthenticationMessenger.generate_token(login_id, login.phone) do
       conn
-      |> render("show.html", state: :token, changeset: changeset, layout: false)
+      |> clear_pending_code()
+      |> put_session(:login_id, login_id)
+      |> put_session(:login_phone, login.phone)
+      |> render_code_form(login.phone)
     else
       {:error, %Ecto.Changeset{} = changeset} ->
-        conn
-        |> render("show.html", state: :phone, changeset: changeset, layout: false)
+        render_sign_in(conn, :phone, changeset: changeset)
 
       {:error, err} ->
         conn
@@ -99,11 +148,53 @@ defmodule BikeBrigadeWeb.AuthenticationController do
     end
   end
 
-  def cancel(conn, %{"phone" => phone}) do
-    AuthenticationMessenger.clear_token(phone)
+  defp sign_in(conn, :email, %{"email" => email}) when is_binary(email) do
+    if user = Accounts.get_user_by_email(email) do
+      # Fire-and-forget. The messenger logs email send failures.
+      _ = MagicLinkMessenger.send_link(user)
+    end
+
+    # Same page either way; timing still differs slightly for known accounts
+    redirect(conn, to: ~p"/login?sent=email")
+  end
+
+  defp sign_in(conn, :email_link, %{"token" => token}) when is_binary(token) do
+    with {:ok, user_id} <- MagicLinkMessenger.consume_token(token),
+         %User{} = user <- Accounts.get_user(user_id) do
+      conn
+      |> put_flash(:info, "Welcome!")
+      |> do_login(user)
+      |> redirect(to: signed_in_path(conn))
+    else
+      _ ->
+        conn
+        |> put_flash(:error, "That sign-in link is invalid or has expired. Please try again.")
+        |> redirect(to: ~p"/login?via=email")
+    end
+  end
+
+  defp sign_in(conn, _type, _attrs), do: bad_request(conn)
+
+  defp bad_request(conn) do
+    conn
+    |> put_status(:bad_request)
+    |> render_sign_in(:phone)
+  end
+
+  def cancel(conn, _params) do
+    conn
+    |> clear_pending_code()
+    |> redirect(to: ~p"/login")
+  end
+
+  defp clear_pending_code(conn) do
+    if login_id = get_session(conn, :login_id) do
+      AuthenticationMessenger.clear_token(login_id)
+    end
 
     conn
-    |> redirect(to: ~p"/login")
+    |> delete_session(:login_id)
+    |> delete_session(:login_phone)
   end
 
   @doc "Set the session token and live socket for the user"
