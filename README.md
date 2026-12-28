@@ -19,7 +19,7 @@ You'll want to be inside the dev environment when working on this project. Make 
 
 The environment is a [devenv](https://devenv.sh), configured in `devenv.nix`. Run `menu` inside it to list the available commands: `server`, `tests`, `fmt` and the rest wrap the scripts in `scripts/`, and `flyctl` and `gcloud` are included for operations.
 
-Postgres listens on `localhost:5432`, so stop anything else on that port (such as an old docker-compose Postgres) first.
+Postgres listens on `localhost:5432`. If that port is taken (by another worktree's Postgres, say), devenv picks the next free one and sets `PGPORT` to match, which the app picks up.
 
 As you develop, when you've downloaded new code, you can run `mix setup` to update the dependencies and run any migrations.
 
