@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
+inputs:
+  nixpkgs:
+    url: github:NixOS/nixpkgs/nixpkgs-unstable
+
+# Fail instead of moving Postgres to another port when 5432 is taken
+# (e.g. by an old docker-compose Postgres): config/dev.exs expects 5432.
+strict_ports: true

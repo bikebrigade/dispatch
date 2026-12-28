@@ -4,20 +4,22 @@
 **[🎬 Project Board](https://github.com/orgs/bikebrigade/projects/14/)**
 
 ## Prerequisities
-1.  [nix](https://nixos.org/download.html) with [flakes enabled](https://nixos.wiki/wiki/Flakes)
-1.  [docker](https://www.docker.com/get-started)
+1.  [nix](https://nixos.org/download.html)
+1.  [devenv](https://devenv.sh/getting-started/)
+1.  [direnv](https://direnv.net/) (optional, but recommended)
 
 ## Getting an environment set up
 1. Clone this repo
-2. Copy the env file `cp .env.local.sample .env.local`
-3. Run `nix develop` inside the directory. This will create an environment that has all the dependencies installed locally. If you don't have flakes enabled, there's a backwards-compatible `nix-shell` as well.
-4. Inside the nix shell, run `docker-compose up -d`
-5. Setup everything, run `mix bb.init`
+2. Enter the dev environment: run `direnv allow .` (after reviewing `.envrc`), or `devenv shell` if you don't use direnv. This installs Elixir, Node, Postgres and the other tools locally.
+3. Start Postgres with `devenv up -d`
+4. Setup everything, run `mix bb.init` (this also copies `.env.local.sample` to `.env.local`)
 
 ## Development environment
-You'll want to be inside the `nix-shell` when working on this project. Make sure postgres is running with `docker-compose up -d`
+You'll want to be inside the dev environment when working on this project. Make sure postgres is running with `devenv up -d` (`devenv down` stops it). Its data lives in `.devenv/state/postgres`.
 
-The shell is a [numtide devshell](https://github.com/numtide/devshell). Run `menu` inside it to list the available commands: `server`, `tests`, `fmt` and the rest wrap the scripts in `scripts/`, and `flyctl` and `gcloud` are included for operations.
+The environment is a [devenv](https://devenv.sh), configured in `devenv.nix`. Run `menu` inside it to list the available commands: `server`, `tests`, `fmt` and the rest wrap the scripts in `scripts/`, and `flyctl` and `gcloud` are included for operations.
+
+Postgres listens on `localhost:5432`, so stop anything else on that port (such as an old docker-compose Postgres) first.
 
 As you develop, when you've downloaded new code, you can run `mix setup` to update the dependencies and run any migrations.
 
@@ -27,7 +29,7 @@ To start the server & console run:
 scripts/server
 ```
 
-Note: if you want the Elixir language server to be accessible to your editor, you will have to launch your editor from within the `nix-shell`, or do some [direnv](https://github.com/direnv/direnv/) or [lorri](https://github.com/target/lorri) magic.
+Note: if you want the Elixir language server to be accessible to your editor, you will have to launch your editor from within the dev environment, or use a [direnv](https://direnv.net/) integration for your editor.
 
 ### Testing
 
@@ -55,14 +57,14 @@ There is probably a way to set up your editor to run `scripts/format` on save. [
 
 You can also add `mix format --check-formatted` to a [Git pre-commit hook](https://git-scm.com/book/en/v2/Customizing-Git-Git-Hooks) to have git automatically error on `git commit` if formatting needs to be applied.
 
-Note: similar to having the Elixir language server available in your editor you may need to launch your editor from within `nix-shell` or otherwise make sure your editor can find/run `scripts/format`.
+Note: similar to having the Elixir language server available in your editor you may need to launch your editor from within the dev environment or otherwise make sure your editor can find/run `scripts/format`.
 
 ### Updating nix dependencies
-`flake.lock` ensures everyone is using the same version of nixpkgs.
+`devenv.lock` ensures everyone is using the same version of nixpkgs.
 To update the nixpkgs version run:
 
 ```
-nix flake update
+devenv update
 ```
 
 You can then commit the changes.

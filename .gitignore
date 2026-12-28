@@ -48,6 +48,11 @@ config/google-service-account.json
 # direnv
 .direnv/
 
+# devenv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+
 # Local path for BikeBrigade.MediaStorage.LocalMediaStorage to store it's files
 /priv/static/images/media_bucket/
 /screenshots/
