@@ -136,7 +136,7 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
             {color}
           </.button>
           <.button type="button" disabled>disabled attr</.button>
-          <.button navigate={~p"/dev/components"}>as link</.button>
+          <.button navigate={"/dev/components"}>as link</.button>
         </div>
       </.section>
 
@@ -164,11 +164,11 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
       <.section title="Buttons: a row that wraps (resize to check alignment)">
         <div class="max-w-xs">
           <div class="shrink-0 space-y-1 md:space-y-0 md:space-x-2 md:flex">
-            <.button size={:xsmall} color={:white} navigate={~p"/dev/components"}>Edit</.button>
-            <.button size={:xsmall} color={:white} navigate={~p"/dev/components"}>
+            <.button size={:xsmall} color={:white} navigate={"/dev/components"}>Edit</.button>
+            <.button size={:xsmall} color={:white} navigate={"/dev/components"}>
               Duplicate
             </.button>
-            <.button size={:xsmall} color={:lightred} navigate={~p"/dev/components"}>
+            <.button size={:xsmall} color={:lightred} navigate={"/dev/components"}>
               Delete
             </.button>
           </div>
@@ -244,7 +244,7 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
             </.filter_button>
           </div>
           <.date date={~D[2026-10-21]} />
-          <.date date={~D[2025-03-14]} navigate={~p"/dev/components"} />
+          <.date date={~D[2025-03-14]} navigate={"/dev/components"} />
           <.with_tooltip>
             <span class="text-sm underline decoration-dotted">Hover for tooltip</span>
             <:tooltip>Tooltip text</:tooltip>
@@ -283,7 +283,7 @@ defmodule BikeBrigadeWeb.Dev.ComponentGalleryLive do
           <:col :let={row} label="Role" unstack_at={:small}>{row.role}</:col>
           <:col :let={row} label="Email" show_at={:large}>{row.email}</:col>
           <:action :let={_row}>
-            <.link navigate={~p"/dev/components"} class="link">Edit</.link>
+            <.link navigate={"/dev/components"} class="link">Edit</.link>
           </:action>
         </.table>
       </.section>

@@ -559,24 +559,6 @@ defmodule BikeBrigadeWeb.SmsMessageLive.Inbox do
     end
   end
 
-  defp list_conversations_page(search, cursor) do
-    [limit: @conversations_page_size, search: search, after: cursor]
-    |> Enum.reject(fn {_, value} -> is_nil(value) end)
-    |> Messaging.list_sms_conversations()
-    |> Enum.map(fn {rider, message} -> {with_display_name(rider), message} end)
-  end
-
-  # A full page means there may be more; the cursor is where the next page starts.
-  defp assign_conversations_cursor(socket, page) do
-    cursor =
-      if length(page) == @conversations_page_size do
-        {rider, message} = List.last(page)
-        {message.sent_at, rider.id}
-      end
-
-    assign(socket, conversations_cursor: cursor)
-  end
-
   defp load_conversations(%{assigns: %{context: context}} = socket) do
     key = context && {context.id, context.ids}
 
@@ -595,6 +577,24 @@ defmodule BikeBrigadeWeb.SmsMessageLive.Inbox do
       |> assign(conversations: conversations, first_conversation_rider: nil)
       |> mark_loaded(:conversations, key)
     end
+  end
+
+  defp list_conversations_page(search, cursor) do
+    [limit: @conversations_page_size, search: search, after: cursor]
+    |> Enum.reject(fn {_, value} -> is_nil(value) end)
+    |> Messaging.list_sms_conversations()
+    |> Enum.map(fn {rider, message} -> {with_display_name(rider), message} end)
+  end
+
+  # A full page means there may be more; the cursor is where the next page starts.
+  defp assign_conversations_cursor(socket, page) do
+    cursor =
+      if length(page) == @conversations_page_size do
+        {rider, message} = List.last(page)
+        {message.sent_at, rider.id}
+      end
+
+    assign(socket, conversations_cursor: cursor)
   end
 
   defp assign_rider(socket) do
