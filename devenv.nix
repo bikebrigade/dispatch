@@ -6,8 +6,6 @@
 }:
 
 let
-  root = config.devenv.root;
-
   # A command that runs one of the scripts in scripts/
   script = file: description: {
     inherit description;
@@ -47,16 +45,15 @@ in
     ++ lib.optional stdenv.hostPlatform.isLinux inotify-tools;
 
   # https://devenv.sh/basics/
+  # languages.elixir keeps MIX_HOME (Hex, Rebar, escripts) in .devenv/state/mix
   env = {
-    MIX_HOME = "${root}/.nix-mix";
-    HEX_HOME = "${root}/.nix-hex";
     ERL_AFLAGS = "-kernel shell_history enabled";
     # see https://elixirforum.com/t/compilation-warnings-clause-cannot-match-in-mix-and-otp-tutorial/25114/4
     ERL_LIBS = "";
   };
 
   enterShell = ''
-    export PATH="$DEVENV_ROOT/.nix-mix/bin:$DEVENV_ROOT/.nix-hex/bin:$DEVENV_ROOT/assets/node_modules/.bin:$PATH"
+    export PATH="$DEVENV_ROOT/assets/node_modules/.bin:$PATH"
   '';
 
   # https://devenv.sh/services/

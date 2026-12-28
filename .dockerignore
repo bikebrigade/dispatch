@@ -31,6 +31,5 @@ npm-debug.log
 # The directory NPM downloads your dependencies sources to.
 /assets/node_modules/
 
-# Our nix-managed Elixir dependencies
-/.nix-hex/
-/.nix-mix/
+# The devenv's shell and Postgres data
+/.devenv/

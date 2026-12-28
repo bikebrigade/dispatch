@@ -1,7 +1,3 @@
-# Our nix-managed Elixir dependencies
-/.nix-hex/
-/.nix-mix/
-
 # Elixir live server stuff
 /.elixir_ls/
 
