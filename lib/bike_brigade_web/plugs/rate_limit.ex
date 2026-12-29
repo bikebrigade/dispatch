@@ -60,6 +60,23 @@ defmodule BikeBrigadeWeb.Plugs.RateLimit do
   end
 
   @doc """
+  How many ms until a request like `conn` would fit, without counting it: 0
+  if it would fit now or isn't counted. Takes the options `init/1` takes.
+  """
+  @spec wait(Plug.Conn.t(), keyword(), integer()) :: non_neg_integer()
+  def wait(conn, opts, now_ms) do
+    case Keyword.fetch!(opts, :key).(conn) do
+      nil ->
+        0
+
+      key ->
+        limit = Keyword.fetch!(opts, :limit)
+        window = Keyword.fetch!(opts, :window)
+        RateLimiter.hit_wait({Keyword.fetch!(opts, :name), key}, limit, window, now_ms)
+    end
+  end
+
+  @doc """
   The address the request came from, with IPv6 cut to its /64 because one
   subscriber usually holds a whole /64. Fly's proxy puts the address in
   `fly-client-ip`, replacing any value the client sent, because `remote_ip` is

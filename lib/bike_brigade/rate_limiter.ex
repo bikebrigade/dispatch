@@ -45,6 +45,15 @@ defmodule BikeBrigade.RateLimiter do
     end
   end
 
+  @doc "How many ms until `hit/4` would let one more request through, without adding one"
+  @spec hit_wait(term(), pos_integer(), pos_integer(), integer()) :: non_neg_integer()
+  def hit_wait(key, limit, window_ms, now_ms) do
+    case LeakyBucket.add(to_bucket(lookup({:bucket, digest(key)})), now_ms, limit, window_ms) do
+      {:ok, _next} -> 0
+      {:error, {:wait, wait_ms}} -> wait_ms
+    end
+  end
+
   @doc """
   Records an attempt for `key` at `now_ms` if `BikeBrigade.Backoff` allows it.
 
@@ -63,6 +72,15 @@ defmodule BikeBrigade.RateLimiter do
 
       {:error, {:wait, _ms}} = error ->
         error
+    end
+  end
+
+  @doc "How many ms until `backoff/3` would allow an attempt, without recording one"
+  @spec backoff_wait(term(), integer(), Backoff.opts()) :: non_neg_integer()
+  def backoff_wait(key, now_ms, opts) do
+    case Backoff.attempt(to_backoff(lookup({:backoff, digest(key)})), now_ms, opts) do
+      {:ok, _next} -> 0
+      {:error, {:wait, wait_ms}} -> wait_ms
     end
   end
 

@@ -32,6 +32,29 @@ defmodule BikeBrigade.RateLimiterTest do
     assert RateLimiter.hit(key, 4, @window, now + div(@window, 4)) == {:error, {:wait, 15_000}}
   end
 
+  test "hit_wait/4 says how long until a hit fits, without adding one" do
+    key = {:rate_limiter_test, "hit_wait"}
+    now = @t0 + 40 * @window
+
+    assert RateLimiter.hit_wait(key, 1, @window, now) == 0
+    assert RateLimiter.hit(key, 1, @window, now) == :ok
+    assert RateLimiter.hit_wait(key, 1, @window, now) == @window
+    assert RateLimiter.hit_wait(key, 1, @window, now + @window) == 0
+    assert RateLimiter.hit(key, 1, @window, now + @window) == :ok
+  end
+
+  test "backoff_wait/3 says how long until an attempt may go, without recording one" do
+    key = {:rate_limiter_test, "backoff_wait"}
+    now = @t0 + 50 * @window
+    opts = %{free: 1, base: 1_000, max: 10_000, reset: @window}
+
+    assert RateLimiter.backoff_wait(key, now, opts) == 0
+    assert RateLimiter.backoff(key, now, opts) == :ok
+    assert RateLimiter.backoff_wait(key, now, opts) == 1_000
+    assert RateLimiter.backoff_wait(key, now, opts) == 1_000
+    assert RateLimiter.backoff(key, now + 1_000, opts) == :ok
+  end
+
   test "counts each key separately" do
     now = @t0 + 30 * @window
 

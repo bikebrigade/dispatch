@@ -34,12 +34,7 @@ defmodule BikeBrigadeWeb.Plugs.Backoff do
       name: Keyword.fetch!(opts, :name),
       key: Keyword.fetch!(opts, :key),
       on_reject: Keyword.fetch!(opts, :on_reject),
-      backoff: %{
-        free: Keyword.fetch!(opts, :free),
-        base: Keyword.fetch!(opts, :base),
-        max: Keyword.fetch!(opts, :max),
-        reset: Keyword.fetch!(opts, :reset)
-      }
+      backoff: backoff_opts(opts)
     }
   end
 
@@ -61,5 +56,30 @@ defmodule BikeBrigadeWeb.Plugs.Backoff do
             conn |> opts.on_reject.(wait_ms) |> halt()
         end
     end
+  end
+
+  @doc """
+  How many ms until a request like `conn` may go ahead, without recording it:
+  0 if it may go now or isn't counted. Takes the options `init/1` takes.
+  """
+  @spec wait(Plug.Conn.t(), keyword(), integer()) :: non_neg_integer()
+  def wait(conn, opts, now_ms) do
+    case Keyword.fetch!(opts, :key).(conn) do
+      nil ->
+        0
+
+      key ->
+        name = Keyword.fetch!(opts, :name)
+        RateLimiter.backoff_wait({name, key}, now_ms, backoff_opts(opts))
+    end
+  end
+
+  defp backoff_opts(opts) do
+    %{
+      free: Keyword.fetch!(opts, :free),
+      base: Keyword.fetch!(opts, :base),
+      max: Keyword.fetch!(opts, :max),
+      reset: Keyword.fetch!(opts, :reset)
+    }
   end
 end

@@ -461,6 +461,33 @@ defmodule BikeBrigadeWeb.AuthenticationControllerTest do
       end
     end
 
+    test "a refused request says to wait until every limit would let it through", %{conn: conn} do
+      conn = put_req_header(conn, "fly-client-ip", "203.0.113.12")
+
+      # The backoff refuses requests 4 to 9, but each still counts toward the ten-code limit
+      for _ <- 1..9 do
+        post(conn, ~p"/login", %{login: %{type: :phone, phone: "6475550100"}})
+      end
+
+      # The backoff refuses the tenth too; the ten-code limit is what makes the next one wait
+      conn = post(conn, ~p"/login", %{login: %{type: :phone, phone: "6475550100"}})
+      assert error_alert(html_response(conn, 429)) =~ ~r/try again in \d+ minutes/
+    end
+
+    test "padded or capitalised, one email shares one limit", %{conn: conn} do
+      conn = put_req_header(conn, "fly-client-ip", "203.0.113.13")
+
+      for email <-
+            ["rider@example.com", " RIDER@example.com ", "Rider@Example.com"] ++
+              ["rider@example.com ", "rider@EXAMPLE.COM"] do
+        conn = post(conn, ~p"/login", %{login: %{type: :email, email: email}})
+        assert redirected_to(conn) == ~p"/login?sent=email"
+      end
+
+      conn = post(conn, ~p"/login", %{login: %{type: :email, email: "rider@example.com"}})
+      assert html_response(conn, 429) =~ "Too many attempts"
+    end
+
     test "limits one address to ten codes for one number", %{conn: conn} do
       conn = put_req_header(conn, "fly-client-ip", "203.0.113.10")
 

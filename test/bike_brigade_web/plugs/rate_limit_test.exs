@@ -29,6 +29,10 @@ defmodule BikeBrigadeWeb.Plugs.RateLimitTest do
     refute client_ip("203.0.113.1") == client_ip("203.0.113.2")
   end
 
+  test "counts a Fly header that isn't an address by its text" do
+    assert client_ip("not an address") == "not an address"
+  end
+
   test "falls back to the connection's address without the Fly header" do
     assert RateLimit.client_ip(conn(:post, "/login")) == {127, 0, 0, 1}
   end

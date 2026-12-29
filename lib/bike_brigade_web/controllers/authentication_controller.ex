@@ -57,60 +57,53 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   # gets a code only by texting one, so the phone limits count only requests that
   # text a code. Emailed links are unguessable and single use, so using one isn't
   # limited.
-  plug RateLimit,
-       [
-         name: :login_ip,
-         limit: 30,
-         window: :timer.minutes(15),
-         key: &__MODULE__.client_ip_key/1,
-         on_reject: &__MODULE__.too_many_attempts/2
-       ]
-       when action == :login
+  @login_ip [
+    name: :login_ip,
+    limit: 30,
+    window: :timer.minutes(15),
+    key: &__MODULE__.client_ip_key/1
+  ]
 
-  plug RateLimit,
-       [
-         name: :login_client_phone,
-         limit: 10,
-         window: :timer.minutes(15),
-         key: &__MODULE__.client_phone_key/1,
-         on_reject: &__MODULE__.too_many_attempts/2
-       ]
-       when action == :login
+  @login_client_phone [
+    name: :login_client_phone,
+    limit: 10,
+    window: :timer.minutes(15),
+    key: &__MODULE__.client_phone_key/1
+  ]
 
   # Slows texting one number from many addresses.
   # Someone taking every slot first can still delay a rider's code.
-  plug Backoff,
-       [
-         name: :login_phone,
-         key: &__MODULE__.phone_key/1,
-         free: 3,
-         base: :timer.seconds(2),
-         max: :timer.minutes(1),
-         reset: :timer.minutes(15),
-         on_reject: &__MODULE__.too_many_attempts/2
-       ]
-       when action == :login
+  @login_phone [
+    name: :login_phone,
+    key: &__MODULE__.phone_key/1,
+    free: 3,
+    base: :timer.seconds(2),
+    max: :timer.minutes(1),
+    reset: :timer.minutes(15)
+  ]
 
   # Known and unknown addresses count the same, so the limit reveals nothing about accounts
-  plug RateLimit,
-       [
-         name: :magic_link_ip,
-         limit: 20,
-         window: :timer.minutes(15),
-         key: &__MODULE__.email_client_ip_key/1,
-         on_reject: &__MODULE__.too_many_attempts/2
-       ]
-       when action == :login
+  @magic_link_ip [
+    name: :magic_link_ip,
+    limit: 20,
+    window: :timer.minutes(15),
+    key: &__MODULE__.email_client_ip_key/1
+  ]
 
-  plug RateLimit,
-       [
-         name: :magic_link_email,
-         limit: 5,
-         window: :timer.minutes(15),
-         key: &__MODULE__.email_key/1,
-         on_reject: &__MODULE__.too_many_attempts/2
-       ]
-       when action == :login
+  @magic_link_email [
+    name: :magic_link_email,
+    limit: 5,
+    window: :timer.minutes(15),
+    key: &__MODULE__.email_key/1
+  ]
+
+  @on_reject [on_reject: &__MODULE__.too_many_attempts/2]
+
+  plug RateLimit, @login_ip ++ @on_reject when action == :login
+  plug RateLimit, @login_client_phone ++ @on_reject when action == :login
+  plug Backoff, @login_phone ++ @on_reject when action == :login
+  plug RateLimit, @magic_link_ip ++ @on_reject when action == :login
+  plug RateLimit, @magic_link_email ++ @on_reject when action == :login
 
   # Only shows a button: email scanners that open links must not use up the token
   def show(conn, %{"token" => token}) when is_binary(token) do
@@ -148,6 +141,7 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   @doc false
   @spec too_many_attempts(Plug.Conn.t(), pos_integer()) :: Plug.Conn.t()
   def too_many_attempts(conn, wait_ms) do
+    wait_ms = max(wait_ms, longest_wait(conn, System.system_time(:millisecond)))
     conn = put_status(conn, :too_many_requests)
 
     case {sign_in_type(conn), conn.params} do
@@ -165,6 +159,16 @@ defmodule BikeBrigadeWeb.AuthenticationController do
         changeset = Ecto.Changeset.cast(%Login{}, %{"phone" => phone}, [:phone])
         render_sign_in(conn, :phone, changeset: changeset, retry_in: wait_ms)
     end
+  end
+
+  # The limits before the one that refused have already counted this request,
+  # so the next one has to wait until it fits all of them
+  defp longest_wait(conn, now_ms) do
+    bucket_waits =
+      for limit <- [@login_ip, @login_client_phone, @magic_link_ip, @magic_link_email],
+          do: RateLimit.wait(conn, limit, now_ms)
+
+    Enum.max([Backoff.wait(conn, @login_phone, now_ms) | bucket_waits])
   end
 
   defp render_code_form(conn, phone, error \\ nil) do
