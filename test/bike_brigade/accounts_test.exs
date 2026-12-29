@@ -32,6 +32,17 @@ defmodule BikeBrigade.AccountsTest do
       assert Accounts.get_user_by_email("someone-else@example.com") == nil
     end
 
+    test "emails are stored without surrounding spaces" do
+      user = fixture(:user, %{email: " rider@example.com "})
+      assert user.email == "rider@example.com"
+
+      {:ok, user} = Accounts.update_user(user, %{email: " other@example.com\n"})
+      assert user.email == "other@example.com"
+
+      assert {:error, changeset} = Accounts.update_user(user, %{email: ""})
+      assert %{email: ["can't be blank"]} = errors_on(changeset)
+    end
+
     test "two users can't have emails that differ only in case" do
       fixture(:user, %{email: "rider@example.com"})
 

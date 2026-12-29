@@ -39,10 +39,14 @@ defmodule BikeBrigade.Accounts.User do
   def changeset(user, attrs) do
     user
     |> cast(attrs, [:name, :email, :phone, :signature_on_messages])
+    |> update_change(:email, &trim/1)
     |> validate_required([:name, :email, :phone])
     |> unique_constraint(:phone)
     |> unique_constraint(:email, name: :users_lower_email_index)
   end
+
+  defp trim(nil), do: nil
+  defp trim(string), do: String.trim(string)
 
   @doc "Changes only the user's feature flags"
   def flags_changeset(user, attrs) do
