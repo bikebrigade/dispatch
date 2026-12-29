@@ -10,6 +10,8 @@ defmodule BikeBrigade.Application do
 
     children =
       [
+        # Before Horde, so it outlives the MagicLinkMessenger that starts tasks on it
+        {Task.Supervisor, name: BikeBrigade.TaskSupervisor},
         # Set up Clustering
         {Cluster.Supervisor, [topologies, [name: BikeBrigade.ClusterSupervisor]]},
         {Horde.Registry, [name: BikeBrigade.HordeRegistry, keys: :unique, members: :auto]},
@@ -23,11 +25,15 @@ defmodule BikeBrigade.Application do
         {Phoenix.PubSub, name: BikeBrigade.PubSub},
         # Provide user presence
         BikeBrigade.Presence,
+        BikeBrigade.RateLimiter,
         # Start the Endpoint (http/https)
         BikeBrigadeWeb.Endpoint,
 
         # Maintain state of text-based authentication codes
         BikeBrigade.AuthenticationMessenger,
+
+        # Maintain state of single-use email sign-in links
+        BikeBrigade.MagicLinkMessenger,
 
         # Send scheduled campaign messages
         BikeBrigade.ScheduledMessenger,
@@ -39,6 +45,7 @@ defmodule BikeBrigade.Application do
       |> BikeBrigade.Google.append_child_spec()
       |> BikeBrigade.SlackApi.append_child_spec()
       |> BikeBrigade.SmsService.append_child_spec()
+      |> BikeBrigade.EmailService.append_child_spec()
       |> BikeBrigade.Geocoder.append_child_spec()
       |> BikeBrigade.MediaStorage.append_child_spec()
       |> BikeBrigade.MailchimpApi.append_child_spec()

@@ -52,6 +52,8 @@ config :bike_brigade, :sms_service,
   adapter: BikeBrigade.SmsService.FakeSmsService,
   status_callback_url: :local
 
+config :bike_brigade, :email_service, adapter: BikeBrigade.EmailService.FakeEmailService
+
 config :bike_brigade, :geocoder,
   adapter: {BikeBrigade.Geocoder.FakeGeocoder, [locations: :from_seeds]}
 
