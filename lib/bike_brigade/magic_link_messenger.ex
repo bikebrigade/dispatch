@@ -18,7 +18,10 @@ defmodule BikeBrigade.MagicLinkMessenger do
     GenServer.call(pid, {:send_link, user})
   end
 
-  @doc "Returns the user id for `token` and removes it so the link can't be used again"
+  @doc """
+  Returns the user id for `token` and the address the link was sent to, and
+  removes the token so the link can't be used again
+  """
   def consume_token(token), do: consume_token(@name, token)
 
   def consume_token(pid, token) when is_binary(token) do
@@ -57,14 +60,14 @@ defmodule BikeBrigade.MagicLinkMessenger do
       end
     end)
 
-    {:reply, :ok, Map.put(state, token, user.id)}
+    {:reply, :ok, Map.put(state, token, {user.id, user.email})}
   end
 
   def handle_call({:consume_token, token}, _from, state) do
     # Popping the token in the same call that reads it makes the link single-use
     case Map.pop(state, token) do
       {nil, state} -> {:reply, {:error, :token_invalid}, state}
-      {user_id, state} -> {:reply, {:ok, user_id}, state}
+      {{user_id, email}, state} -> {:reply, {:ok, user_id, email}, state}
     end
   end
 

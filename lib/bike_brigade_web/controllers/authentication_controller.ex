@@ -159,8 +159,10 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   end
 
   defp sign_in(conn, :email_link, %{"token" => token}) when is_binary(token) do
-    with {:ok, user_id} <- MagicLinkMessenger.consume_token(token),
-         %User{} = user <- Accounts.get_user(user_id) do
+    # A link only works while the account still has the address it was sent to,
+    # so changing the email revokes it
+    with {:ok, user_id, sent_to} <- MagicLinkMessenger.consume_token(token),
+         %User{email: ^sent_to} = user <- Accounts.get_user(user_id) do
       conn
       |> put_flash(:info, "Welcome!")
       |> do_login(user)

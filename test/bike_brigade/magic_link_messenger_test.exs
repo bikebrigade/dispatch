@@ -20,7 +20,7 @@ defmodule BikeBrigade.MagicLinkMessengerTest do
     :ok = MagicLinkMessenger.send_link(user)
     token = token_from(wait_for_email(user.email))
 
-    assert MagicLinkMessenger.consume_token(token) == {:ok, user.id}
+    assert MagicLinkMessenger.consume_token(token) == {:ok, user.id, user.email}
     assert MagicLinkMessenger.consume_token(token) == {:error, :token_invalid}
   end
 

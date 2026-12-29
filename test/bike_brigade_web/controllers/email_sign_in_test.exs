@@ -97,6 +97,15 @@ defmodule BikeBrigadeWeb.EmailSignInTest do
              "That sign-in link is invalid or has expired. Please try again."
   end
 
+  test "a link stops working once the account's email changes", %{conn: conn, user: user} do
+    token = request_token(conn, user)
+    {:ok, _user} = BikeBrigade.Accounts.update_user(user, %{email: "new-#{user.email}"})
+
+    conn = post(build_conn(), ~p"/login", %{login: %{type: :email_link, token: token}})
+    assert redirected_to(conn) == ~p"/login?via=email"
+    refute get_session(conn, :user_id)
+  end
+
   defp error_alert(html) do
     html
     |> Floki.parse_document!()
