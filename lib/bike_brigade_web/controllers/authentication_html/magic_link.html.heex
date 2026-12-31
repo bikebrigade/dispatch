@@ -1,0 +1,7 @@
+<.sign_in_card flash={@flash}>
+  <.form for={%{}} id="magic-link-login-form" action={~p"/login"}>
+    <input type="hidden" name="login[type]" value={:email_link} />
+    <input type="hidden" name="login[token]" value={@token} />
+    <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+  </.form>
+</.sign_in_card>

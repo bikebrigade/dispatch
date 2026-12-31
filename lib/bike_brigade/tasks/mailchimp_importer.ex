@@ -1,6 +1,7 @@
 defmodule BikeBrigade.Tasks.MailchimpImporter do
   import Ecto.Query, warn: false
   import BikeBrigade.Utils, only: [get_config: 1, with_default: 2]
+  alias BikeBrigade.Accounts
   alias BikeBrigade.Repo
   alias BikeBrigade.Locations.Location
   alias BikeBrigade.Tasks.Importer
@@ -44,16 +45,19 @@ defmodule BikeBrigade.Tasks.MailchimpImporter do
           for member <- members do
             case parse_mailchimp_attrs(member) do
               {:ok, rider_attrs} ->
-                create_or_update(rider_attrs)
+                with {:error, error} <- create_or_update(rider_attrs) do
+                  notify_import_error(member, error)
+                end
 
               {:error, {:update_location, rider_attrs}} ->
-                {:ok, rider} =
-                  rider_attrs
-                  |> put_default_location()
-                  |> create_or_update()
+                case rider_attrs |> put_default_location() |> create_or_update() do
+                  {:ok, rider} ->
+                    notify_location_error(rider)
+                    tag_invalid_location(rider)
 
-                notify_location_error(rider)
-                tag_invalid_location(rider)
+                  {:error, error} ->
+                    notify_import_error(member, error)
+                end
 
               {:error, error} ->
                 notify_import_error(member, error)
@@ -76,7 +80,14 @@ defmodule BikeBrigade.Tasks.MailchimpImporter do
       {:phone, rider} ->
         # the rider exists, update
         # TODO: when we are source of truth for these don't need to update all the fields?
-        Riders.update_rider(rider, rider_attrs)
+        # Checked up front, like creating below: a failed update would abort the sync
+        case Riders.get_rider_by_email(rider_attrs.email) do
+          %{id: id} when id != rider.id ->
+            {:error, "another rider already has the email #{rider_attrs.email}"}
+
+          _ ->
+            Riders.update_rider(rider, rider_attrs)
+        end
 
       {:email, rider} ->
         # the rider exists, but mailchimp has the wrong phone
@@ -85,10 +96,32 @@ defmodule BikeBrigade.Tasks.MailchimpImporter do
         Riders.update_rider(rider, rider_attrs)
 
       nil ->
-        with {:ok, rider} <- Riders.create_rider_with_user(rider_attrs),
-             {:ok, rider} <- Messaging.send_welcome_sms(rider) do
-          {:ok, rider}
+        # Checked up front: a failed insert would abort the transaction the whole sync runs in
+        cond do
+          Accounts.get_user_by_email(rider_attrs.email) ->
+            {:error, "a user already has the email #{rider_attrs.email}"}
+
+          Accounts.get_user_by_phone(rider_attrs.phone) ->
+            {:error, "a user already has the phone number #{rider_attrs.phone}"}
+
+          true ->
+            with {:ok, rider} <- Riders.create_rider_with_user(rider_attrs) do
+              welcome(rider)
+            end
         end
+    end
+  end
+
+  # The rider exists either way, so a failed text is reported rather than
+  # returned, and the caller still finishes setting the rider up
+  defp welcome(rider) do
+    case Messaging.send_welcome_sms(rider) do
+      {:ok, rider} ->
+        {:ok, rider}
+
+      {:error, error} ->
+        notify_welcome_error(rider, error)
+        {:ok, rider}
     end
   end
 
@@ -124,6 +157,13 @@ defmodule BikeBrigade.Tasks.MailchimpImporter do
     error_message = """
       We had trouble with the address for #{rider.name}. Please edit manually: #{~p"/riders/#{rider}/show/edit"}, and don't forget to remove the `invalid_location` tag!
     """
+
+    Task.start(Slack.Operations, :post_message!, [error_message])
+  end
+
+  def notify_welcome_error(rider, error) do
+    error_message =
+      "We couldn't text the welcome message to #{rider.email} #{Kernel.inspect(error)}"
 
     Task.start(Slack.Operations, :post_message!, [error_message])
   end

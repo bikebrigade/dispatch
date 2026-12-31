@@ -21,6 +21,9 @@ config :bike_brigade, BikeBrigade.Repo, migration_timestamps: [type: :utc_dateti
 # Geo types
 config :bike_brigade, BikeBrigade.Repo, types: BikeBrigade.PostgresTypes
 
+# Sender for emails such as sign-in links
+config :bike_brigade, :email_service, from: {"Bike Brigade", "tech@bikebrigade.ca"}
+
 # Configures the endpoint
 config :bike_brigade, BikeBrigadeWeb.Endpoint,
   url: [host: "localhost"],
