@@ -5,10 +5,6 @@ case config_env() do
   :dev ->
     DotenvParser.load_file(".env.local")
 
-    if System.get_env("CODESPACES") == "true" do
-      config :bike_brigade, BikeBrigade.Repo, hostname: "postgres"
-    end
-
     case System.get_env("SLACK_OAUTH_TOKEN") do
       nil ->
         config :bike_brigade, :slack,

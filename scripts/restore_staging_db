@@ -7,7 +7,7 @@
 # and Fly manages the extensions, so this restores into the existing
 # bike_brigade database and leaves extensions alone.
 #
-# Run from the repo root through the flake:
+# Run from the repo root through the devenv:
 #
 #   direnv exec . scripts/restore_staging_db
 #
