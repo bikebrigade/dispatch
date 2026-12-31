@@ -157,7 +157,12 @@
               <% end %>
             </div>
 
-            <form phx-change="update_delivery_status" phx-target={@myself}>
+            <form
+              id={"delivery-status-#{task.id}"}
+              phx-change="update_delivery_status"
+              phx-target={@myself}
+              phx-auto-recover="ignore"
+            >
               <input type="hidden" name="task_id" value={task.id} />
               <select
                 name="delivery_status"
