@@ -26,6 +26,10 @@ defmodule BikeBrigade.SlackApi.FakeSlack do
     GenServer.call(server, {:post, url, body, headers})
   end
 
+  def get!(url, headers, server \\ __MODULE__) do
+    GenServer.call(server, {:get, url, headers})
+  end
+
   def get_last_call(server \\ __MODULE__) do
     GenServer.call(server, :get_last_call)
   end
@@ -46,6 +50,19 @@ defmodule BikeBrigade.SlackApi.FakeSlack do
     call = %{method: :post, url: url, body: body, headers: headers}
     calls = [call | state.calls]
     {:reply, :ok, %{state | calls: calls}}
+  end
+
+  # Slack's conversations.list is the only GET we make; answer it with no channels.
+  def handle_call({:get, url, headers}, _from, state) do
+    Logger.info("""
+    Received FakeSlack call:
+             method: GET
+             url: #{url}
+             headers: #{inspect(headers)}"
+    """)
+
+    call = %{method: :get, url: url, headers: headers}
+    {:reply, %{"ok" => true, "channels" => []}, %{state | calls: [call | state.calls]}}
   end
 
   def handle_call(:get_last_call, _from, state) do

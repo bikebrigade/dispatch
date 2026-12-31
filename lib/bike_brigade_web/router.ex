@@ -108,16 +108,6 @@ defmodule BikeBrigadeWeb.Router do
       live "/campaigns/signup/:id", CampaignSignupLive.Show, :new
       live "/campaigns/signup/:id/task/:task_id", CampaignSignupLive.Show, :rider_signup
       live "/leaderboard", StatsLive.Leaderboard, :show
-
-      if dev?() do
-        live "/mockups/fridge_signup", Mockups.FridgeSignupLive.MockA, :index
-        live "/mockups/fridge_signup/a", Mockups.FridgeSignupLive.MockA, :index
-        live "/mockups/fridge_signup/b", Mockups.FridgeSignupLive.MockB, :index
-        live "/mockups/fridge_signup/c", Mockups.FridgeSignupLive.MockC, :index
-        live "/mockups/fridge_signup/d", Mockups.FridgeSignupLive.Simple, :table
-        live "/mockups/fridge_signup/e", Mockups.FridgeSignupLive.Simple, :preferences
-        live "/mockups/fridge_signup/f", Mockups.FridgeSignupLive.Simple, :area
-      end
     end
 
     delete "/logout", AuthenticationController, :logout
@@ -169,9 +159,6 @@ defmodule BikeBrigadeWeb.Router do
       live "/users", UserLive.Index, :index
       live "/users/new", UserLive.Index, :new
       live "/users/:id/edit", UserLive.Index, :edit
-
-      live "/users/:id", UserLive.Show, :show
-      live "/users/:id/show/edit", UserLive.Show, :edit
 
       live "/messages", SmsMessageLive.Index, :index
       live "/messages/inbox", SmsMessageLive.Inbox, :index
