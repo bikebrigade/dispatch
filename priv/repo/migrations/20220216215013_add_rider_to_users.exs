@@ -7,7 +7,7 @@ defmodule BikeBrigade.Repo.Migrations.AddRiderToUsers do
 
   def up do
     alter table(:users) do
-      add :rider_id, references(:riders), on_delete: :nothing
+      add :rider_id, references(:riders)
       add :is_dispatcher, :boolean, default: false
     end
 

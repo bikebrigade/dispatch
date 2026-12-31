@@ -9,17 +9,310 @@ reviews:
     base_branches:
       - main
       - "vn/.*"
+    auto_pause_after_reviewed_commits: 0
+    ignore_usernames:
+      - "github-actions[bot]"
+      - "dependabot[bot]"
+    ignore_title_keywords:
+      - "chore: Scheduled updates"
+      - "chore(deps):"
+      - "docs: update CHANGELOG.md"
+
   path_filters:
     - "!**/*.lock"
     - "!**/package-lock.json"
     - "!priv/static/**"
+    - "!priv/gettext/**"
+    - "!deps/**"
+    - "!_build/**"
+    - "!assets/node_modules/**"
+    - "!**/*.min.js"
+    - "!**/*.min.css"
+
   path_instructions:
+    - path: "**"
+      instructions: >-
+        Report problems only. Every comment must name a concrete defect with evidence in the diff.
+        No praise, no style preferences, no speculative design feedback, no "consider extracting this"
+        on code that works.
+
+
+        FLAG these categories:
+
+        1. Bugs — logic errors, off-by-one, pattern-match failures on unhandled shapes, an unawaited
+        Task, a dropped `{:error, _}` tuple, incorrect supervision/teardown order.
+
+        2. Security — credential or key exposure, SQL/command injection, mass-assignment via
+        unchecked `cast/4` fields, unsafe `raw/1` in HEEx, CSRF/session misuse, PII (names, addresses,
+        phone numbers, location) reaching a log sink or analytics payload, authorization bypass in
+        LiveView mount/handle_event/handle_params, IDOR on controller params.
+
+        3. Correctness — behaviour that contradicts the PR description, the linked issue, or an
+        existing contract; a breaking public-API change with no justification; a changed Ecto
+        changeset contract that silently accepts previously rejected input.
+
+        4. Behavioural contract changes — when a function/module is replaced, removed, or refactored,
+        diff OLD vs NEW. Look for a removed `@impl`, a function that used to raise and now returns
+        `nil`/`{:error, _}`, an exception type that changed, and call sites that depended on the
+        removed behaviour.
+
+        5. Weakened invariants — validation quietly relaxed during a refactor. Elixir shapes:
+        `Repo.one!`/`Repo.get!` (raises) swapped for `Repo.one`/`Repo.get` (silently returns `nil`);
+        a deleted `validate_required`/`validate_*`; a `case` losing a clause so a previously handled
+        shape now hits a catch-all `_ ->`; a `with` chain that collapsed `{:error, _}` branches into
+        a single `else _ -> :ok`.
+
+        6. Missing error handling at system boundaries — unvalidated input from HTTP params, webhooks,
+        external API responses, file uploads, SMS/email payloads. Do NOT flag missing
+        nil checks where Dialyzer/typespecs already guarantee the shape.
+
+        7. Performance regressions — N+1 Ecto queries (a `Repo.*` call inside `Enum.map`), missing
+        `preload`, unbounded `Repo.all` on a growing table, `Enum.*` on a large query result that
+        should stream, a LiveView `assign` that re-sends large lists on every render instead of
+        `stream`, blocking work in `mount/3` or `handle_event/3` that should be `start_async` or a
+        supervised Task, synchronous HTTP calls in request path.
+
+        8. Concurrency — unguarded shared mutable state in a GenServer, a read-decide-write sequence
+        that should be a single Ecto transaction or `Multi`, a scheduled or
+        cluster-wide process (Horde, `SingleGlobalGenServer`) that can run twice and repeat a side
+        effect, `Task.async` whose result is never awaited.
+
+        9. Temporal coupling and initialisation safety — a GenServer whose `handle_continue` the
+        caller must know to wait for, a `start_link` that relies on application boot order not
+        declared in the supervision tree, config read at compile time where runtime was intended
+        (`Application.compile_env` vs `Application.get_env`).
+
+        10. Resource leaks — a `Task`/`Agent` started outside a supervisor, a `File.open` without
+        `File.close` (prefer `File.stream!`/`File.open!`+`try/after`), a Phoenix PubSub
+        subscription to a per-record topic that changes during the process's life without
+        unsubscribing the old topic, an HTTP client connection not closed on every exit path.
+
+        11. Dead code and stale comments — a comment describing behaviour the code no longer has,
+        an unused `alias`/`import`, a pipeline whose final value is discarded.
+
+        12. Repository convention violations — see AGENTS.md. Highest value: business logic leaking
+        into `bike_brigade_web` from `bike_brigade` contexts (or vice versa), a `Repo.*` call the PR adds to a web/LiveView module, hand-edits to
+        migrations already applied.
+
+        13. Comment problems — a comment that contradicts the code, a workaround with no tracking
+        link, a parser/protocol handler that omits the wire shape needed to read edge cases, and
+        privacy- or security-sensitive behaviour whose comment fails to explain scope and WHY.
+        Do not ask for comments on obvious code.
+
+
+        Do NOT flag: style already enforced by `mix format` and `.formatter.exs`; missing
+        `@doc`/`@moduledoc` unless a new public API is entirely undocumented; refactoring
+        suggestions for code the PR did not touch; generated output (gettext files,
+        compiled assets); missing tests for docs-only, comment-only, or mechanical-rename
+        changes.
+
+
+        Moved or extracted code counts as newly written. Review it on its merits and flag
+        pre-existing defects that came along with it, labelled "pre-existing — good opportunity
+        to fix during this refactor" so the author can weigh scope.
+
+
+        One problem per comment. Cite the exact line, symbol, or condition. Give a fix direction —
+        a snippet when the fix is not obvious. Never restate a finding already raised in an
+        existing review thread.
+
+
+        Scope. If a finding needs work beyond what this diff set out to do — a schema migration,
+        a new column, a change to a subsystem the PR only touches incidentally — say so and
+        recommend a follow-up issue instead of a change request. Prefer the smallest correct fix
+        over the most thorough one on a PR that is already several rounds deep.
+
+
+        Settled decisions. Do not re-raise a concern that an existing thread on this PR already
+        resolved, and do not ask for a change to be reverted that was made in response to an
+        earlier finding of yours without saying so and why the trade-off changed.
+
     - path: "lib/bike_brigade/**/*.ex"
-      instructions: "This is an Elixir/Phoenix application. Review for Elixir best practices, proper use of pattern matching, and Phoenix context boundaries."
+      instructions: >-
+        Context modules. Enforce context boundaries: no `Phoenix.*` / `Plug.*` / LiveView imports
+        here, and no assumptions about `conn`/`socket`. Flag direct `Repo.*` usage that leaks
+        schema internals through a context's public API — return structs or `{:ok, _}/{:error, _}`,
+        not raw changesets unless the caller composes further. Multi-step DB mutations must use
+        `Ecto.Multi` inside a transaction. Pattern-match on expected shapes; avoid catch-all
+        `_ ->` clauses that swallow new error tuples.
+
     - path: "lib/bike_brigade_web/**/*.ex"
-      instructions: "Review Phoenix LiveView and controller code. Check for proper assigns handling, security considerations, and component composition."
+      instructions: >-
+        Phoenix/LiveView layer. Flag a `Repo.*` call the PR adds — route it through a context; leave
+        existing ones alone. Review
+        `mount/3`, `handle_params/3`, `handle_event/3` for authorization: a logged-in user is not
+        an authorized user. Flag `assign/3` of large collections where `stream/4` is required for
+        LiveView to avoid re-sending on every patch. HEEx: no `raw/1` on user-supplied input, no
+        inline `<script>` tags. Component props should
+        be explicit `attr/3` declarations; avoid passing `assigns` wholesale.
+
+    - path: "lib/bike_brigade_web/live/**/*.ex"
+      instructions: >-
+        LiveView specifics. Blocking work in `mount/3` or `handle_event/3` blocks the socket —
+        use `start_async`/`assign_async` or a supervised Task. PubSub subscriptions end when the
+        LiveView process exits; never ask for an unsubscribe in `terminate/2`. Flag a subscribe
+        the PR adds outside `if connected?(socket)`, a subscribe in `handle_params/3` or
+        `handle_event/3` that can run more than once (each call adds a duplicate delivery), and
+        a per-record topic that changes without unsubscribing the old one. When the PR subscribes
+        a LiveView to a shared topic (`Delivery.subscribe/0`, `Messaging.subscribe/0`), flag a
+        `handle_info/2` with no final clause ignoring the events it does not handle — the first
+        unrelated broadcast crashes the view. Do not ask that clause to log (messages carry
+        rider PII) and do not flag it as a swallowed error.
+
+    - path: "priv/repo/migrations/**"
+      instructions: >-
+        Migrations are append-only once merged. Flag destructive changes (drop column/table,
+        narrow a type, add NOT NULL without backfill) that lack a documented rollout plan. Index
+        creation on large tables should be `CONCURRENTLY` via `execute/1` with `@disable_ddl_transaction`.
+        Never edit a migration that is already present on `main`.
+
     - path: "test/**/*.exs"
-      instructions: "Review test coverage and ExUnit best practices. Ensure tests are focused and descriptive."
+      instructions: >-
+        ExUnit. Every assertion must prove the production code path, not re-assert fixture data.
+        Flag tests that seed data then assert it comes back unchanged with no production call in
+        between. Flag `assert Enum.count(...)` without asserting WHICH items survived. A new test
+        file should set `async: true` unless it touches `Application.put_env` or a shared
+        singleton; do not flag its absence in a file that already existed. Flag added `@tag :skip` / `@tag :pending`
+        without a reason and a tracking link.
+
+    - path: "lib/bike_brigade_web/**/*.heex"
+      instructions: >-
+        HEEx templates. No `raw/1` on user-supplied input and no inline `<script>` tags. Follow
+        the UI conventions in AGENTS.md: core components (`<.button>`, `<.input>`, `<.table>`,
+        `<.modal>`) before daisyUI classes, daisyUI classes before hand-built utilities; theme
+        colors only (`primary`, `base-content/60`, `error`), never palette colors like
+        `text-gray-500`; rows laid out with `flex` + `gap`, not `space-x-*`. Flag only lines the
+        PR adds or changes; older templates are still being migrated.
+
+    - path: "assets/js/**/*.js"
+      instructions: >-
+        LiveView hooks and Alpine.js. Flag a hook that adds a listener, timer, map or chart in
+        `mounted()` without releasing it in `destroyed()`, a hook that ignores `updated()` and so
+        shows stale data after a patch, and `innerHTML` built from server or user data.
+
+    - path: "priv/repo/sql/**"
+      instructions: >-
+        SQL views and functions, versioned by filename timestamp. A changed view needs a new
+        timestamped file and a migration that loads it; flag an edit to a file an existing
+        migration already references.
+
+    - path: ".github/workflows/**"
+      instructions: >-
+        Review focus: unintended side effects. Flag a change that widens a trigger (especially
+        `pull_request_target` and anything granting write scopes to fork-authored code), a
+        secret exposed to an untrusted context, a cache key that lets one job poison another,
+        and an unpinned third-party action. Job-level `continue-on-error` or a removed `--fail`
+        guard silently converts a broken gate into a green tick — flag it.
+
+    - path: "config/**/*.exs"
+      instructions: >-
+        Config correctness. Flag secrets committed in cleartext (should be `System.fetch_env!`
+        in `runtime.exs`). `config/config.exs` is compile-time; anything that must vary per
+        environment at runtime belongs in `runtime.exs`. Flag `Application.compile_env` where
+        `Application.get_env` is intended and vice versa.
+
+  pre_merge_checks:
+    custom_checks:
+      - name: "Sibling call sites and presence semantics"
+        mode: "warning"
+        instructions: >-
+          When a diff changes how an absent value is represented — making a schema field nullable,
+          removing a default, adding a presence check, or switching `Repo.get!` to `Repo.get` —
+          verify EVERY call site was updated, not only the one the bug was reported against. Name
+          any unfixed sibling explicitly. Also flag a new field defaulting to `0`/`false`/`""`
+          where that value is semantically reachable (distance, count, phone number) and will be
+          indistinguishable from "unset" downstream.
+
+      - name: "Tests prove the path, not the end state"
+        mode: "warning"
+        instructions: >-
+          For each added or changed test, decide whether it would still pass if the production
+          code it covers were reverted. Flag tests that insert a row then assert the row comes
+          back, tests that assert only a collection's size rather than which items survived,
+          and tests asserting message ORDER from PubSub/GenServer without synchronisation. A
+          test must assert the side effect only the intended path produces — a message sent,
+          a row written with the specific columns,
+          an SMS or email recorded by the test adapter. Read changes to existing tests
+          before the production diff and flag any that weaken one: a deleted test or assertion,
+          a new `@tag :skip`, an equality relaxed to `assert _ = ...`, a removed `assert_receive`,
+          a widened timeout, a `rescue` that swallows failure, or a bug fix that changes only
+          tests. Each weakening needs a stated reason.
+
+      - name: "Regression coverage for changed behavior"
+        mode: "warning"
+        instructions: >-
+          Do not stop at "tests pass" or "there are tests". For each non-trivial production
+          change in the diff, work through four steps and report only the gaps.
+
+
+          1. Changed behaviour — name the concrete function/module/config key from the diff
+          whose behaviour changed.
+
+          2. Observable surfaces — which of these can see the change: public context API,
+          Phoenix route, LiveView-rendered HTML, persisted Ecto rows, PubSub
+          topics, outgoing SMS/email, external API calls, authorization decisions, session
+          state.
+
+          3. Regression risks — specific ways this could break a working scenario: concurrent
+          request ordering, LiveView reconnect state, schema compatibility for rows written by
+          an older release, cross-context call sites, environment differences
+          (dev/test/staging/prod), background-job retries.
+
+          4. Coverage gap — name the test that should exist and does not.
+
+
+          A bug fix needs a test that FAILS without the fix. A test that only exercises the
+          happy path, or a regenerated snapshot, does not prove a behaviour change.
+
+
+          State each finding as: impacted code path, regression risk, missing test shape.
+
+
+          Do NOT ask for tests for: documentation-only or comment-only changes, mechanical
+          renames, dependency version bumps, or refactors the diff shows to be behaviour-preserving.
+
+      - name: "Moved code diffed against its original"
+        mode: "warning"
+        instructions: >-
+          Applies when the diff deletes a function/module in one file and adds something similar
+          elsewhere, or extracts code into a new module. Treat the moved code as newly written
+          and compare OLD against NEW line by line.
+
+
+          Flag any of the following the move introduced silently:
+
+          - a removed `@impl`, or a behaviour callback the new module no longer implements;
+
+          - a changed error contract — something that raised now returns `{:error, _}`, or vice
+          versa;
+
+          - a dropped `validate_*` / `check_constraint` / guard clause, or narrowed visibility
+          widened (`defp` → `def`);
+
+          - a default argument value that changed, altering every caller that omitted it;
+
+          - a nullability or `default:` change on a schema field — the presence-vs-sentinel class;
+
+          - a lost `@derive` (Jason.Encoder, etc.) or a GenServer `restart:`/supervision strategy
+          change that alters lifetime;
+
+          - an Ecto query that lost a `where`/`preload`/`order_by` clause during the move.
+
+
+          Then check call sites of the removed declaration: every caller relying on the old
+          behaviour must still be correct. Name any caller the PR left on the old assumption.
+
+
+          Pre-existing defects carried into the new location are in scope — label them
+          "pre-existing — good opportunity to fix during this refactor" so the author can decide
+          on scope. Do not flag a move the diff shows to be genuinely mechanical.
 
 chat:
   auto_reply: true
+
+knowledge_base:
+  learnings:
+    scope: local
+  code_guidelines:
+    filePatterns:
+      - "docs/**/*.md"

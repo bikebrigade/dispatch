@@ -13,11 +13,23 @@ defmodule BikeBrigadeWeb.DeliveryHelpers do
   def sms_url(_campaign, _rider, %Task{dropoff_phone: ""}), do: nil
 
   def sms_url(campaign, rider, task) do
-    message =
-      "Hi #{first_name(task)}, it's #{first_name(rider)} from the Bike Brigade delivering for #{campaign_name(campaign)}! I'll be arriving shortly with a delivery for you! Are you available to receive it?"
-
-    {:sms, "#{task.dropoff_phone}?&body=#{URI.encode(message)}"}
+    # Encode reserved characters too, so an "&" or "#" in the message can't cut the body short.
+    body = URI.encode(sms_message(campaign, rider), &URI.char_unreserved?/1)
+    {:sms, "#{task.dropoff_phone}?&body=#{body}"}
   end
+
+  @doc "The text a rider sends a recipient when they arrive with a delivery."
+  def sms_message(campaign, rider) do
+    name = campaign_name(campaign)
+
+    "Hi! I'm #{first_name(rider)} 🚴. I have your #{text_item(campaign)} from #{name}. Are you home?"
+  end
+
+  defp text_item(%Campaign{program: %{recipient_text_item: item}})
+       when is_binary(item) and item != "",
+       do: item
+
+  defp text_item(_campaign), do: "food"
 
   def tel_url(%Task{dropoff_phone: nil}), do: nil
   def tel_url(%Task{dropoff_phone: ""}), do: nil

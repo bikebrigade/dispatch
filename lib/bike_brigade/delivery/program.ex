@@ -29,6 +29,7 @@ defmodule BikeBrigade.Delivery.Program do
   schema "programs" do
     field :name, :string
     field :short_code, :string
+    field :recipient_text_item, :string
     field :contact_name, :string
     field :contact_email, :string
     field :contact_phone, BikeBrigade.EctoPhoneNumber.Canadian
@@ -70,6 +71,7 @@ defmodule BikeBrigade.Delivery.Program do
       :active,
       :name,
       :short_code,
+      :recipient_text_item,
       :contact_name,
       :contact_email,
       :contact_phone,
@@ -89,6 +91,7 @@ defmodule BikeBrigade.Delivery.Program do
     |> validate_required([:name, :start_date])
     |> update_change(:short_code, &normalize_short_code/1)
     |> validate_length(:short_code, max: 5)
+    |> validate_length(:recipient_text_item, max: 255)
     |> foreign_key_constraint(:lead_id)
     |> cast_embed(:schedules)
     |> cast_assoc(:items)

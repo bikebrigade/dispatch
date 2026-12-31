@@ -25,6 +25,25 @@ defmodule Mix.Tasks.FeatureFlagsTest do
     assert BikeBrigade.Riders.get_rider(rider.id).flags.opt_in_to_new_number
   end
 
+  test "--skip-dispatchers leaves dispatchers as they are" do
+    dispatcher = fixture(:user, %{is_dispatcher: true})
+    rider_user = fixture(:user)
+
+    Mix.Tasks.FeatureFlags.run(["users", "signup_map", "100", "--skip-dispatchers"])
+    assert_received {:mix_shell, :info, ["Updated signup_map for 1 of 1"]}
+
+    assert Accounts.get_user(rider_user.id).flags.signup_map
+    refute Accounts.get_user(dispatcher.id).flags.signup_map
+  end
+
+  test "rejects percentages other than 0, 25, 50, 75 and 100" do
+    user = fixture(:user)
+
+    Mix.Tasks.FeatureFlags.run(["users", "signup_map", "30"])
+    assert_received {:mix_shell, :error, ["Percentage must be one of 0, 25, 50, 75, 100" <> _]}
+    refute Accounts.get_user(user.id).flags.signup_map
+  end
+
   test "rejects flags that aren't defined" do
     user = fixture(:user)
 

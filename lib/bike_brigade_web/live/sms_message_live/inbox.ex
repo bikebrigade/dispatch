@@ -53,7 +53,12 @@ defmodule BikeBrigadeWeb.SmsMessageLive.Inbox do
 
     {:noreply,
      socket
-     |> assign(params: params, modal: params["compose"] == "new", everyone_open: false)
+     |> assign(
+       params: params,
+       modal: params["compose"] == "new",
+       modal_title: "New message",
+       everyone_open: false
+     )
      |> load()}
   end
 
@@ -101,13 +106,16 @@ defmodule BikeBrigadeWeb.SmsMessageLive.Inbox do
     end
   end
 
-  def handle_event("bulk", _params, socket) do
+  # The Groups tab's button calls the drawer a bulk message; the New button doesn't.
+  def handle_event("bulk", params, socket) do
+    title = if params["kind"] == "bulk", do: "New bulk message", else: "New message"
+
     socket =
       Enum.reduce(socket.assigns.uploads.media.entries, socket, fn entry, socket ->
         cancel_upload(socket, :media, entry.ref)
       end)
 
-    {:noreply, socket |> reset_bulk_form() |> assign(modal: true)}
+    {:noreply, socket |> reset_bulk_form() |> assign(modal: true, modal_title: title)}
   end
 
   # Opened from /messages/new, the drawer is part of the URL; otherwise it's just state.
