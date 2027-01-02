@@ -180,6 +180,8 @@ defmodule BikeBrigadeWeb.AuthenticationController do
   defp signed_in_path(_conn), do: "/"
 
   defp renew_session(conn) do
+    delete_csrf_token()
+
     conn
     |> configure_session(renew: true)
     |> clear_session()
